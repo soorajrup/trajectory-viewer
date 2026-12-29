@@ -1,0 +1,13 @@
+# Weekly: does the launcher still work against Harbor's newest release?
+name: harbor-compat
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: ./scripts/check-harbor-latest.sh

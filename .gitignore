@@ -1,0 +1,15 @@
+node_modules/
+build/
+.react-router/
+.venv/
+__pycache__/
+*.pyc
+dist/
+.pytest_cache/
+.DS_Store
+.gstack/
+launcher/src/trajectory_review/static/
+samples/
+# Planning notes are kept outside this repository; never publish them from here.
+/docs/designs/
+PREVIEW-LICENSE.md

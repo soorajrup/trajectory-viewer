@@ -1,0 +1,16 @@
+This folder is a modified copy of the Harbor Viewer
+(https://github.com/harbor-framework/harbor, folder apps/viewer, tag v0.32.0,
+commit f507d64c702b793ce48b08ce11ab7c95d37b5fc3), which is licensed under the
+Apache License, Version 2.0. A copy of that licence is in LICENSE.
+
+Harbor's name, logo and wordmark have been removed. This product is not made
+by, endorsed by or affiliated with the Harbor project.
+
+The files changed from upstream, and the files added, are listed in
+CHANGES-FROM-UPSTREAM.md. Files under app/review/ are original to this project,
+are not part of Harbor's viewer, and are not under the Apache licence; see the
+LICENSE file at the root of the repository.
+
+Bundled fonts:
+- Google Sans Code (public/fonts), SIL Open Font License 1.1, as shipped by upstream.
+- Inter (npm package @fontsource-variable/inter), SIL Open Font License 1.1.

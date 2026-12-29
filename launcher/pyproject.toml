@@ -1,0 +1,29 @@
+[project]
+name = "trajectory-review"
+version = "0.1.0"
+description = "Local review tool for Harbor agent trials. Preview build; the name is a placeholder."
+requires-python = ">=3.12"
+# The launcher starts Harbor's own viewer server (an internal function,
+# harbor.viewer.create_app) with this project's web files. The web files are a
+# fork of Harbor's viewer at the same release, so the two must move together:
+# raise this pin only together with viewer/UPSTREAM.
+dependencies = ["harbor==0.32.*"]
+
+[project.scripts]
+trajectory-review = "trajectory_review.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trajectory_review"]
+# The built web app is copied to src/trajectory_review/static by
+# scripts/build-preview.sh and is not kept in git.
+artifacts = ["src/trajectory_review/static/**"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

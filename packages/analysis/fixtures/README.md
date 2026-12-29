@@ -1,0 +1,1 @@
+`v2/session.atif.jsonl` is the reference fixture of the ATIF v2.0 specification, copied unchanged from `spec/v2.0/examples/session.atif.jsonl` in the ATIF repository (Apache-2.0); every other file here is written by hand for this package's tests, in the shapes Harbor's agent adapters write.

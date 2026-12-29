@@ -1,0 +1,154 @@
+{
+  "schema_version": "ATIF-v1.8",
+  "session_id": "t2-0001",
+  "agent": {
+    "name": "terminus-2",
+    "version": "2.0.0",
+    "model_name": "openai/gpt-5.2",
+    "extra": {
+      "parser": "json",
+      "temperature": 0.7
+    }
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-12-20T12:00:00.000000+00:00",
+      "source": "user",
+      "message": "You are an AI assistant tasked with solving command-line tasks in a Linux environment.\n\nTask Description:\nCreate /app/hello.txt containing the word hello.\n\nCurrent terminal state:\nroot@box:/app#"
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-12-20T12:00:02.000000+00:00",
+      "source": "agent",
+      "model_name": "openai/gpt-5.2",
+      "message": "Analysis: The directory is empty.\nPlan: List the files, then create hello.txt.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_0_1",
+          "function_name": "bash_command",
+          "arguments": {
+            "keystrokes": "ls -la\n",
+            "duration": 0.1
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_0_1",
+            "content": "New Terminal Output:\n\nroot@box:/app# ls -la\ntotal 8\ndrwxr-xr-x 2 root root 4096 Dec 20 12:00 .\ndrwxr-xr-x 1 root root 4096 Dec 20 12:00 ..\nroot@box:/app#"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 960,
+        "completion_tokens": 80,
+        "cached_tokens": 0,
+        "cost_usd": 0.0012
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-12-20T12:00:03.000000+00:00",
+      "source": "agent",
+      "model_name": "openai/gpt-5.2",
+      "message": "Analysis: Nothing is there yet.\nPlan: Write the file with a here-document and print it back.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_1_1",
+          "function_name": "bash_command",
+          "arguments": {
+            "keystrokes": "cat > /app/hello.txt <<'EOF'\nhello\nEOF\n",
+            "duration": 0.5
+          }
+        },
+        {
+          "tool_call_id": "call_1_2",
+          "function_name": "bash_command",
+          "arguments": {
+            "keystrokes": "cat /app/hello.txt\n",
+            "duration": 0.1
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "content": "New Terminal Output:\n\nroot@box:/app# cat > /app/hello.txt <<'EOF'\n> hello\n> EOF\nroot@box:/app# cat /app/hello.txt\nhello\nroot@box:/app#"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 990,
+        "completion_tokens": 80,
+        "cached_tokens": 0,
+        "cost_usd": 0.0012
+      }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-12-20T12:00:04.000000+00:00",
+      "source": "agent",
+      "model_name": "openai/gpt-5.2",
+      "message": "Analysis: The file holds hello.\nPlan: Check that nothing else is in it.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_2_1",
+          "function_name": "bash_command",
+          "arguments": {
+            "keystrokes": "grep -c nothing /app/hello.txt\n",
+            "duration": 0.1
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_2_1",
+            "content": "New Terminal Output:\n\nroot@box:/app# grep -c nothing /app/hello.txt\n0\nroot@box:/app#"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1020,
+        "completion_tokens": 80,
+        "cached_tokens": 0,
+        "cost_usd": 0.0012
+      }
+    },
+    {
+      "step_id": 5,
+      "timestamp": "2026-12-20T12:00:05.000000+00:00",
+      "source": "agent",
+      "model_name": "openai/gpt-5.2",
+      "message": "Analysis: The file is written.\nPlan: Mark the task complete.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_3_task_complete",
+          "function_name": "mark_task_complete",
+          "arguments": {}
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "content": "Current terminal state:\nroot@box:/app#\n\nAre you sure you want to mark the task as complete?"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1050,
+        "completion_tokens": 80,
+        "cached_tokens": 0,
+        "cost_usd": 0.0012
+      }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 4020,
+    "total_completion_tokens": 320,
+    "total_cached_tokens": 0,
+    "total_cost_usd": 0.0048
+  }
+}

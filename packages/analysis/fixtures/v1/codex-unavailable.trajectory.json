@@ -1,0 +1,170 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "019b0000-codex-nostatus",
+  "agent": {
+    "name": "codex",
+    "version": "0.63.0",
+    "model_name": "gpt-5.2-codex"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-12-22T09:00:01.000Z",
+      "source": "user",
+      "message": "Write hello.txt in /app."
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-12-20T10:00:02.000Z",
+      "source": "agent",
+      "model_name": "gpt-5.2-codex",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_a",
+          "function_name": "exec_command",
+          "arguments": {
+            "cmd": "ls /app"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_a",
+            "content": "calc.py\n"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1220,
+        "completion_tokens": 40,
+        "cached_tokens": 1000,
+        "cost_usd": 0.0021,
+        "extra": {
+          "reasoning_output_tokens": 12
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "api_call_id": "api_call_1",
+        "codex_turn_id": "turn-1",
+        "tool_call_details": {
+          "call_a": {
+            "raw_arguments": "{\"cmd\": \"ls /app\"}",
+            "item_type": "function_call"
+          }
+        }
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-12-20T10:00:03.000Z",
+      "source": "agent",
+      "model_name": "gpt-5.2-codex",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_b",
+          "function_name": "exec_command",
+          "arguments": {
+            "cmd": "cat > /app/hello.txt <<'EOF'\nhello\nEOF"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_b",
+            "content": ""
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1230,
+        "completion_tokens": 40,
+        "cached_tokens": 1000,
+        "cost_usd": 0.0021,
+        "extra": {
+          "reasoning_output_tokens": 12
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "api_call_id": "api_call_2",
+        "codex_turn_id": "turn-1",
+        "tool_call_details": {
+          "call_b": {
+            "raw_arguments": "{\"cmd\": \"cat > /app/hello.txt <<'EOF'\\nhello\\nEOF\"}",
+            "item_type": "function_call"
+          }
+        }
+      }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-12-20T10:00:04.000Z",
+      "source": "agent",
+      "model_name": "gpt-5.2-codex",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_c",
+          "function_name": "exec_command",
+          "arguments": {
+            "cmd": "cat /app/hello.txt"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_c",
+            "content": "hello\n"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1240,
+        "completion_tokens": 40,
+        "cached_tokens": 1000,
+        "cost_usd": 0.0021,
+        "extra": {
+          "reasoning_output_tokens": 12
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "api_call_id": "api_call_3",
+        "codex_turn_id": "turn-1",
+        "tool_call_details": {
+          "call_c": {
+            "raw_arguments": "{\"cmd\": \"cat /app/hello.txt\"}",
+            "item_type": "function_call"
+          }
+        }
+      }
+    },
+    {
+      "step_id": 5,
+      "timestamp": "2026-12-20T10:00:05.000Z",
+      "source": "agent",
+      "model_name": "gpt-5.2-codex",
+      "message": "Wrote /app/hello.txt.",
+      "metrics": {
+        "prompt_tokens": 1250,
+        "completion_tokens": 40,
+        "cached_tokens": 1000,
+        "cost_usd": 0.0021,
+        "extra": {
+          "reasoning_output_tokens": 12
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "api_call_id": "api_call_4",
+        "codex_turn_id": "turn-1"
+      }
+    }
+  ]
+}

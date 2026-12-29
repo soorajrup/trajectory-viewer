@@ -1,0 +1,168 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "5b2c0000-claude-nostatus",
+  "agent": {
+    "name": "claude-code",
+    "version": "2.0.76",
+    "model_name": "claude-sonnet-4-5-20250929"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-12-22T11:00:01.000Z",
+      "source": "user",
+      "message": "Write hello.txt in /app."
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-12-20T11:00:02.000Z",
+      "source": "agent",
+      "model_name": "claude-sonnet-4-5-20250929",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_a",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "ls /app"
+          },
+          "extra": {
+            "raw_arguments": {
+              "command": "ls /app"
+            },
+            "tool_use_name": "Bash"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_a",
+            "content": "calc.py"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 2130,
+        "completion_tokens": 55,
+        "cached_tokens": 1900,
+        "extra": {
+          "cache_creation_input_tokens": 120,
+          "cache_read_input_tokens": 1900,
+          "service_tier": "standard"
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-12-20T11:00:03.000Z",
+      "source": "agent",
+      "model_name": "claude-sonnet-4-5-20250929",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_b",
+          "function_name": "Write",
+          "arguments": {
+            "file_path": "/app/hello.txt",
+            "content": "hello\n"
+          },
+          "extra": {
+            "raw_arguments": {
+              "file_path": "/app/hello.txt",
+              "content": "hello\n"
+            },
+            "tool_use_name": "Write"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_b",
+            "content": "File created successfully at: /app/hello.txt"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 2145,
+        "completion_tokens": 55,
+        "cached_tokens": 1900,
+        "extra": {
+          "cache_creation_input_tokens": 120,
+          "cache_read_input_tokens": 1900,
+          "service_tier": "standard"
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-12-20T11:00:04.000Z",
+      "source": "agent",
+      "model_name": "claude-sonnet-4-5-20250929",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_c",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cat /app/hello.txt"
+          },
+          "extra": {
+            "raw_arguments": {
+              "command": "cat /app/hello.txt"
+            },
+            "tool_use_name": "Bash"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 2160,
+        "completion_tokens": 55,
+        "cached_tokens": 1900,
+        "extra": {
+          "cache_creation_input_tokens": 120,
+          "cache_read_input_tokens": 1900,
+          "service_tier": "standard"
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      }
+    },
+    {
+      "step_id": 5,
+      "timestamp": "2026-12-20T11:00:05.000Z",
+      "source": "agent",
+      "model_name": "claude-sonnet-4-5-20250929",
+      "message": "Wrote /app/hello.txt.",
+      "metrics": {
+        "prompt_tokens": 2175,
+        "completion_tokens": 55,
+        "cached_tokens": 1900,
+        "extra": {
+          "cache_creation_input_tokens": 120,
+          "cache_read_input_tokens": 1900,
+          "service_tier": "standard"
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      }
+    }
+  ]
+}

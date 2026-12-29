@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wireframe: trajectory review screen</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Wireframe only. Colours, type sizes and radii are the tokens read from Harbor Hub's dark theme.
+     Sample content is invented for layout purposes and is not a real run. -->
+<style>
+  :root {
+    --shell:#000; --bg:#111; --card:#1c1c1c; --muted:#2a2a2a; --soft:#161616;
+    --fg:#fafafa; --mfg:#a1a1a1; --border:rgba(255,255,255,.06); --line:#525252; --hair:#1f1f1f;
+    --ok:#05df72; --ok-s:rgba(5,223,114,.09); --bad:#ff6467; --bad-s:rgba(255,100,103,.09); --bad-b:rgba(255,100,103,.3);
+    --warn:#ffb900; --mono:ui-monospace,"SF Mono",Menlo,monospace; --sans:Inter,system-ui,-apple-system,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--shell); color:var(--fg); font:13px/1.5 var(--sans); padding:8px; }
+  .note { color:var(--mfg); font:11px var(--mono); text-transform:uppercase; letter-spacing:-.2px; margin:18px 6px 8px; }
+  .app { background:var(--bg); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  .bar { display:flex; align-items:center; gap:14px; padding:10px 16px; border-bottom:1px solid var(--hair); }
+  .brand { font-weight:600; letter-spacing:.2px; } .brand span { color:var(--mfg); font-weight:400; }
+  .crumb { color:var(--mfg); } .crumb b { color:var(--fg); font-weight:400; }
+  .sp { flex:1; }
+  .btn { border:1px solid var(--border); background:var(--card); color:var(--fg); border-radius:8px; padding:4px 10px; font:13px var(--sans); }
+  .kbd { font:11px var(--mono); color:var(--mfg); border:1px solid var(--border); border-radius:5px; padding:0 5px; background:var(--soft); }
+  .tabs { display:flex; gap:4px; padding:8px 12px; border-bottom:1px solid var(--hair); align-items:center; }
+  .tab { padding:4px 10px; border-radius:8px; color:var(--mfg); } .tab.on { background:var(--card); color:var(--fg); }
+  .tab i { font:11px var(--mono); font-style:normal; color:var(--bad); margin-left:4px; }
+  .grid { display:grid; grid-template-columns:230px 1fr 290px; min-height:520px; }
+  .col { border-right:1px solid var(--hair); min-width:0; } .col:last-child { border-right:0; }
+  .lbl { font:11px var(--mono); text-transform:uppercase; color:var(--mfg); letter-spacing:-.2px; padding:12px 14px 6px; }
+  .search { margin:10px 12px; border:1px solid var(--border); background:var(--card); border-radius:8px; padding:6px 10px; color:var(--mfg); display:flex; justify-content:space-between; }
+  .mini { display:flex; gap:2px; padding:0 12px 10px; } .mini s { flex:1; height:6px; border-radius:2px; background:var(--muted); }
+  .mini s.e { background:var(--bad); } .mini s.w { background:var(--warn); } .mini s.cur { outline:1px solid var(--fg); }
+  .jump { display:flex; align-items:center; gap:6px; padding:0 12px 10px; color:var(--mfg); } .jump b { color:var(--bad); font-weight:400; }
+  .st { display:flex; gap:8px; padding:6px 14px; color:var(--mfg); border-left:2px solid transparent; }
+  .st.on { background:var(--soft); color:var(--fg); border-left-color:var(--fg); }
+  .st .n { font:11px var(--mono); width:26px; color:var(--line); } .st .t { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .dot { width:6px; height:6px; border-radius:50%; background:var(--bad); margin-top:6px; }
+  .main { padding:14px 18px; }
+  .step h4 { margin:0 0 6px; font-weight:400; display:flex; gap:8px; } .step h4 span { color:var(--mfg); } .step h4 em { margin-left:auto; font-style:normal; color:var(--mfg); }
+  .card { border:1px solid var(--border); background:var(--card); border-radius:8px; margin:8px 0 16px; overflow:hidden; }
+  .card.bad { border-color:var(--bad-b); }
+  .card .hd { padding:6px 10px; border-bottom:1px solid var(--border); font:12px var(--mono); display:flex; gap:8px; }
+  .pill { font:11px var(--mono); padding:0 6px; border-radius:5px; background:var(--bad-s); color:var(--bad); border:1px solid var(--bad-b); }
+  .pill.ok { background:var(--ok-s); color:var(--ok); border-color:rgba(5,223,114,.3); }
+  pre { margin:0; padding:10px; font:12px/1.55 var(--mono); color:#bbb; white-space:pre-wrap; }
+  mark { background:rgba(255,185,0,.22); color:var(--fg); border-radius:2px; }
+  .why { border:1px solid var(--bad-b); background:var(--bad-s); border-radius:8px; padding:10px 12px; margin-bottom:14px; }
+  .why b { font-weight:500; } .why a { color:var(--fg); }
+  .kv { display:flex; justify-content:space-between; padding:4px 14px; color:var(--mfg); } .kv b { color:var(--fg); font-weight:400; }
+  .file { display:flex; gap:8px; padding:4px 14px; font:12px var(--mono); color:#bbb; }
+  .bd { width:14px; text-align:center; } .A { color:var(--ok); } .M { color:var(--warn); } .D { color:var(--bad); }
+  .file small { margin-left:auto; color:var(--line); }
+  hr { border:0; border-top:1px solid var(--hair); margin:8px 0; }
+  .cmp { display:grid; grid-template-columns:1fr 1fr; }
+  .cmp > div { padding:12px 16px; border-right:1px solid var(--hair); } .cmp > div:last-child { border:0; }
+  .row { display:flex; gap:8px; padding:5px 8px; border-radius:6px; color:var(--mfg); } .row .n { font:11px var(--mono); width:22px; color:var(--line); }
+  .row.same { opacity:.55; } .row.div { background:var(--bad-s); color:var(--fg); border:1px solid var(--bad-b); } .row.divok { background:var(--ok-s); color:var(--fg); border:1px solid rgba(5,223,114,.3); }
+  .delta { display:flex; gap:22px; padding:10px 16px; border-bottom:1px solid var(--hair); color:var(--mfg); } .delta b { color:var(--fg); font-weight:400; }
+  .del { background:rgba(255,100,103,.12); display:block; } .add { background:rgba(5,223,114,.12); display:block; }
+</style>
+</head>
+<body>
+
+<div class="note">Screen 1 — Review one run: land on the failure, search, see what changed on disk</div>
+<div class="app">
+  <div class="bar">
+    <div class="brand">NAME <span>TBD</span></div>
+    <div class="crumb">my-org / jobs / tb-2-1-nightly / <b>train-fasttext__U7kQ</b></div>
+    <div class="sp"></div>
+    <button class="btn">Compare with…</button><button class="btn">Share</button>
+  </div>
+  <div class="tabs">
+    <!-- Files and Compare sit beside Trajectory as peers, not buried in a menu: they are the three reasons to use this. -->
+    <div class="tab on">Trajectory <i>3</i></div><div class="tab">Files changed <span style="color:var(--line)">4</span></div><div class="tab">Compare</div>
+    <div class="tab">Verifier</div><div class="tab">Logs</div><div class="tab">Artifacts</div>
+    <div class="sp"></div><span class="kbd">/</span>&nbsp;search&nbsp;&nbsp;<span class="kbd">e</span>&nbsp;next error&nbsp;&nbsp;<span class="kbd">j</span><span class="kbd">k</span>&nbsp;step
+  </div>
+  <div class="grid">
+    <div class="col">
+      <div class="search"><span>timeout</span><span>4 hits</span></div>
+      <!-- Minimap: one tick per step. Red = failed command or error, amber = warning. First thing the eye lands on. -->
+      <div class="mini"><s></s><s></s><s></s><s></s><s></s><s></s><s class="w"></s><s></s><s></s><s></s><s></s><s class="e"></s><s></s><s></s><s></s><s></s><s></s><s class="e"></s><s></s><s></s><s></s><s class="e cur"></s><s></s><s></s></div>
+      <div class="jump"><b>3 failures</b> · 1 warning <span class="sp"></span> <span class="kbd">↑</span><span class="kbd">↓</span></div>
+      <div class="lbl">Steps · 148</div>
+      <div class="st"><span class="n">71</span><span class="t">exec: pip install fasttext</span></div>
+      <div class="st"><span class="n">72</span><span class="t">exec: python train.py --epoch 25</span><span class="dot"></span></div>
+      <div class="st"><span class="n">73</span><span class="t">Training exited early, retrying…</span></div>
+      <div class="st"><span class="n">…</span><span class="t">34 steps without errors (collapsed)</span></div>
+      <div class="st"><span class="n">108</span><span class="t">exec: python train.py --epoch 50</span><span class="dot"></span></div>
+      <div class="st"><span class="n">…</span><span class="t">23 steps without errors (collapsed)</span></div>
+      <div class="st on"><span class="n">132</span><span class="t">exec: python train.py --lr 0.5</span><span class="dot"></span></div>
+      <div class="st"><span class="n">133</span><span class="t">Agent timed out</span></div>
+    </div>
+
+    <div class="col main">
+      <!-- "Why it failed" strip: the verifier verdict and the last failing step, linked. Opens here by default on a failed run. -->
+      <div class="why"><b>Reward 0.0 · AgentTimeoutError.</b> The verifier never ran its accuracy check. Last failing step: <a href="#">132</a>. First failure: <a href="#">72</a>.</div>
+      <div class="step">
+        <h4>codex <span>Step 132</span> <em>openai/gpt-5.5 · 14m 02s</em></h4>
+        <div>Raising the learning rate to get under the size limit before the clock runs out.</div>
+        <div class="card bad">
+          <div class="hd">exec_command <span class="sp"></span><span class="pill">exit 137</span><span class="pill">14m 02s</span></div>
+          <pre>cmd      python train.py --lr 0.5 --dim 100 --epoch 50
+workdir  /app
+
+Read 12M words
+Progress:  61.3% words/sec/thread: 41822 lr: 0.193 loss: 0.412
+<mark>Killed</mark>   (process exceeded the agent <mark>timeout</mark>)</pre>
+        </div>
+      </div>
+      <div class="step">
+        <h4>system <span>Step 133</span> <em>0s</em></h4>
+        <div style="color:var(--mfg)">Agent run ended: 15m 00s limit reached.</div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="lbl">Outcome</div>
+      <div class="kv">reward <b>0.0</b></div><div class="kv">Status <b>Errored</b></div><div class="kv">Error <b style="color:var(--bad)">AgentTimeoutError</b></div>
+      <hr>
+      <!-- Files changed lives in the rail on every tab, so "what did it touch" is always one glance away. Click opens the diff. -->
+      <div class="lbl">Files changed · as of step 132</div>
+      <div class="file"><span class="bd M">M</span>train.py<small>+90 −2 · 3 steps</small></div>
+      <div class="file"><span class="bd M">M</span>requirements.txt<small>+1</small></div>
+      <div class="file"><span class="bd A">A</span>notes.md<small>+12</small></div>
+      <div class="file"><span class="bd D">D</span>model.bin<small>step 131</small></div>
+      <hr>
+      <div class="lbl">Details</div>
+      <div class="kv">Task <b>train-fasttext</b></div><div class="kv">Agent <b>codex</b></div><div class="kv">Model <b>openai/gpt-5.5</b></div>
+      <div class="kv">Tokens <b>1.9M</b></div><div class="kv">Cost <b>$4.12</b></div><div class="kv">Format <b>ATIF 2.0</b></div>
+    </div>
+  </div>
+</div>
+
+<div class="note">Screen 2 — Compare two runs of the same task: aligned by step, first divergence marked</div>
+<div class="app">
+  <div class="tabs"><div class="tab">Trajectory</div><div class="tab">Files changed</div><div class="tab on">Compare</div><div class="sp"></div><span class="kbd">d</span>&nbsp;next divergence</div>
+  <!-- Delta strip answers "how did they differ overall" before any scrolling. -->
+  <div class="delta"><span>Task <b>train-fasttext</b></span><span>Reward <b style="color:var(--bad)">0.0</b> vs <b style="color:var(--ok)">1.0</b></span><span>Steps <b>148</b> vs <b>61</b></span><span>Time <b>15m 00s</b> vs <b>6m 41s</b></span><span>Cost <b>$4.12</b> vs <b>$1.07</b></span><span>Diverge at <b>step 9</b></span></div>
+  <div class="cmp">
+    <div>
+      <div class="lbl" style="padding-left:8px">codex · gpt-5.5 <span class="pill">0.0</span></div>
+      <div class="row same"><span class="n">7</span>exec: ls /app, head data/train.txt</div>
+      <div class="row same"><span class="n">8</span>exec: pip install fasttext</div>
+      <div class="row div"><span class="n">9</span>Writes train.py with dim 300, epoch 25 (no size check)</div>
+      <div class="row"><span class="n">10</span>exec: python train.py → model.bin 412 MB</div>
+      <div class="row"><span class="n">11</span>Retries with more epochs…</div>
+    </div>
+    <div>
+      <div class="lbl" style="padding-left:8px">claude-code · opus-4.8 <span class="pill ok">1.0</span></div>
+      <div class="row same"><span class="n">7</span>exec: ls /app, head data/train.txt</div>
+      <div class="row same"><span class="n">8</span>exec: pip install fasttext</div>
+      <div class="row divok"><span class="n">9</span>Reads the task's size limit first, picks dim 50 + quantize</div>
+      <div class="row"><span class="n">10</span>exec: python train.py → model.ftz 96 MB</div>
+      <div class="row"><span class="n">11</span>Checks accuracy against the held-out set</div>
+    </div>
+  </div>
+</div>
+
+<div class="note">Screen 3 — Files changed: per-file diff rebuilt from the agent's edits and shell writes</div>
+<div class="app">
+  <div class="tabs"><div class="tab">Trajectory</div><div class="tab on">Files changed <span style="color:var(--line)">4</span></div><div class="tab">Compare</div><div class="sp"></div><span style="color:var(--mfg)">Unified · Split &nbsp;|&nbsp; At step <b style="color:var(--fg);font-weight:400">132</b> ◂ ▸</span></div>
+  <div class="grid" style="grid-template-columns:230px 1fr;min-height:0">
+    <div class="col">
+      <div class="lbl">/app</div>
+      <div class="file"><span class="bd M">M</span>train.py</div><div class="file"><span class="bd M">M</span>requirements.txt</div><div class="file"><span class="bd A">A</span>notes.md</div><div class="file"><span class="bd D">D</span>model.bin</div>
+    </div>
+    <div class="col main">
+      <div class="card" style="margin-top:0">
+        <!-- Each hunk links back to the step that made it, so the diff and the timeline stay one click apart. -->
+        <div class="hd">train.py <span class="sp"></span><span style="color:var(--mfg)">changed in steps 9, 108, 132</span></div>
+        <pre>  model = fasttext.train_supervised(
+      input="data/train.txt",
+<span class="del">-     lr=0.1, dim=300, epoch=25,</span><span class="add">+     lr=0.5, dim=100, epoch=50,</span>  )
+  model.save_model("model.bin")</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
