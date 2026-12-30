@@ -11,6 +11,7 @@
 // to a screen reader.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router";
 
 import { cn } from "~/lib/utils";
@@ -146,22 +147,42 @@ export function GuideControl() {
           Demo: made-up trials
         </span>
       )}
-      {offer && (
-        <span className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap" role="group" aria-label="Guide offer" data-review-guide-offer>
-          <span className="text-muted-foreground max-md:hidden">New here?</span>
-          <button type="button" className={cn(TEXT_LINK, "whitespace-nowrap")} onClick={open} data-review-guide-offer-take>
-            Take the tour
-          </button>
-          <button
-            type="button"
-            className={cn(TEXT_LINK, "whitespace-nowrap text-muted-foreground")}
-            onClick={() => guideStore.update((prefs) => ({ ...prefs, offer: "dismissed" }))}
-            data-review-guide-offer-dismiss
+      {offer &&
+        // A card over the corner of the page, not a line in the navbar: a
+        // line there was easy to miss, and a newcomer who misses it never
+        // learns the tool has a guide. It is not a dialog: it covers a corner,
+        // takes no focus, and the app works under it until it is answered.
+        createPortal(
+          <div
+            className="fixed right-4 bottom-16 z-30 w-[22rem] max-w-[calc(100vw-2rem)] rounded-lg border bg-card p-4 text-sm shadow-lg"
+            role="group"
+            aria-label="Guide offer"
+            data-review-guide-offer
           >
-            Not now
-          </button>
-        </span>
-      )}
+            <p className="text-base font-medium">New here? Take the tour</p>
+            <p className="mt-1 text-muted-foreground">
+              {lessons.length} short lessons, one for each thing the tool does. Each has you do it for real{demo ? " on this demo job" : ""}, and ticks itself when you
+              have.
+            </p>
+            <div className="mt-3 flex items-center gap-3">
+              <button type="button" className={cn(PRIMARY, "shrink-0 whitespace-nowrap")} onClick={open} data-review-guide-offer-take>
+                Take the tour
+              </button>
+              <button
+                type="button"
+                className={cn(TEXT_LINK, "whitespace-nowrap text-muted-foreground")}
+                onClick={() => guideStore.update((prefs) => ({ ...prefs, offer: "dismissed" }))}
+                data-review-guide-offer-dismiss
+              >
+                Not now
+              </button>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              You can open it later with the <span className="font-medium text-foreground">Guide</span> button at the top right.
+            </p>
+          </div>,
+          document.body,
+        )}
       {unsaved && !state.open && (
         <button type="button" className={cn(TEXT_LINK, "text-sm whitespace-nowrap text-destructive")} onClick={open} data-review-guide-unsaved>
           Guide progress not saved
@@ -170,7 +191,7 @@ export function GuideControl() {
       <button
         ref={buttonRef}
         type="button"
-        className={cn(BUTTON, "shrink-0", state.open && "bg-muted")}
+        className={cn(offer ? PRIMARY : BUTTON, "shrink-0", state.open && "bg-muted")}
         aria-expanded={state.open}
         aria-controls="review-guide-panel"
         title="Guide: learn each feature by doing it ( g )"

@@ -436,7 +436,10 @@ test("the first-use offer is made once, does not block the app, and Not now is r
   const offer = page.locator("[data-review-guide-offer]");
   await expect(offer).toContainText("New here?");
   await expect(offer.getByRole("button", { name: "Take the tour" })).toBeVisible();
-  // The offer is a line in the navbar, not a dialog: nothing is covered and the app works under it.
+  // The offer is a card in the corner of the page, where a newcomer cannot miss it. It is not a
+  // dialog: it takes no focus and the app works under it.
+  await expect(offer).toBeInViewport();
+  await expect(page.locator("header [data-review-guide-offer]")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.locator("tr", { hasText: FAILING }).click();
   await expect(page.locator("[data-review-strip]")).toBeVisible();
