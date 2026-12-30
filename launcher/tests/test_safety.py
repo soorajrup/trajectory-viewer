@@ -144,6 +144,21 @@ def test_routes_that_reach_the_network_or_run_trial_pages_are_refused(harbor_cli
         assert client.get(path).status_code == 403, path
 
 
+def test_a_line_break_in_the_path_does_not_slip_a_route_past_the_refusals(harbor_client):
+    """Harbor's router takes "/api/jobs/x/upload" followed by a line break as the upload route."""
+    client, _, _ = harbor_client
+    for path in (
+        "/api/jobs/job-a/upload%0A",
+        "/api/jobs/job-a/summarize%0A",
+        "/api/run/a%0Ab/status",
+        "/api/run%0A",
+        "/api/source/jobs%0A",
+        "/api/jobs/job-a/trials/trial-1/preview/agent/page.html%0A",
+        "/api/jobs/job%0Aa/trials/trial-1/preview/agent/page.html",
+    ):
+        assert client.get(path).status_code == 403, path
+
+
 def test_a_job_trial_or_file_named_like_a_refused_route_is_still_served(tmp_path: Path):
     jobs = tmp_path / "jobs"
     names = ("upload", "summarize", "analysis", "run")

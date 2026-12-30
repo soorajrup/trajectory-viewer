@@ -49,6 +49,8 @@ export interface TrialReview {
   readFrom?: "ATIF v2.0 file" | "ATIF v1 file";
   /** Set when the trial has a v2.0 file that could not be used, so the v1 file was read instead. */
   v2Problem?: string;
+  /** Which trial this is, when it was loaded for a page (notes are kept per job and trial). */
+  target?: { jobName: string; trialName: string; step: string | null };
 }
 
 /** The parts of Harbor's trial result the analysis uses. */
@@ -185,10 +187,11 @@ export function useTrialReview(args: {
   return useMemo<TrialReview>(() => {
     if (!enabled) return { status: "none" };
     if (waiting) return { status: "loading" };
-    const review = analyse(trajectory, hasV2 ? v2.data : null, agentName, resultOf(trial), verifierText);
+    const target = { jobName, trialName, step };
+    const review = { ...analyse(trajectory, hasV2 ? v2.data : null, agentName, resultOf(trial), verifierText), target };
     if (hasV2 && v2.isError && review.status === "ready") {
       return { ...review, v2Problem: v2.error instanceof Error ? v2.error.message : String(v2.error) };
     }
     return review;
-  }, [enabled, waiting, trajectory, hasV2, v2.data, v2.isError, v2.error, agentName, trial, verifierText]);
+  }, [enabled, waiting, trajectory, hasV2, v2.data, v2.isError, v2.error, agentName, trial, verifierText, jobName, trialName, step]);
 }

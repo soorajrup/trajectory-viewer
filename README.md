@@ -1,9 +1,10 @@
 # Trajectory review tool (Preview; name is a placeholder)
 
 A local, read-only tool for reviewing Harbor agent trials. It marks where a
-trial failed, searches inside it, shows what the agent changed on disk, and
-lines up two trials of the same task to show where they split. Nothing leaves
-the machine.
+trial failed, searches inside it, shows what the agent changed on disk, lines
+up two trials of the same task to show where they split, plays a trial back
+step by step, keeps a reviewer's notes on steps, and groups a job's
+unsuccessful trials by cause. Nothing leaves the machine.
 
 Status: a preview. It is not made by, endorsed by, or affiliated with the
 Harbor project. See [Licence](#licence) before using any of the code.
@@ -22,15 +23,21 @@ The command prints a link; open it. It needs `uv` and installs its own copy of
 Harbor 0.32.
 
 Keys on a trial: `e` / `shift+e` next and previous failure, `/` search,
-`Enter` next match. "Compare with…" on a trial lists other trials of the same
-task; to compare across jobs, start the tool on the folder that holds both.
+`Enter` next match, `p` play back or pause, `[` / `]` previous and next step.
+"Compare with…" on a trial lists other trials of the same task; to compare
+across jobs, start the tool on the folder that holds both. "Triage failures"
+on a job groups its unsuccessful trials by cause.
+
+Notes are kept in the browser, not on disk: export them to keep or share
+them. A `review-notes.json` (an exported file) placed in a trial folder is
+shown, read-only, to everyone who opens that trial.
 
 ## Layout
 
 | Folder | What | Whose |
 |---|---|---|
 | `viewer/` | Web app: a fork of Harbor's viewer at v0.32.0, restyled, with the review add-ons in `app/review/`. See `viewer/NOTICE` and `viewer/CHANGES-FROM-UPSTREAM.md`. | Harbor's (Apache-2.0) plus ours |
-| `packages/analysis/` | UI-free TypeScript library: reads ATIF v1.x and v2.0, indexes failures, rebuilds file changes, aligns two trials, searches. No Harbor code. | Ours |
+| `packages/analysis/` | UI-free TypeScript library: reads ATIF v1.x and v2.0, indexes failures, rebuilds file changes, aligns two trials, searches, checks and merges notes files, times play back, groups failures by cause. No Harbor code. | Ours |
 | `launcher/` | Python package people run. Starts Harbor's own viewer server with our web files behind safety checks. | Ours |
 | `e2e/` | Browser test and the generator for its fixture job. | Ours |
 | `samples/` | Public trials downloaded for testing. Not kept in git. | n/a |

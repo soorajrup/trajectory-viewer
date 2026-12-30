@@ -374,3 +374,5 @@ html.dark {
   100% { background-color: transparent; }
 }
 .review-flash { animation: review-flash 1.4s ease-out; }
+/* Review build: the step play back is on keeps a bar at its left edge. */
+.review-playhead { box-shadow: inset 3px 0 0 var(--foreground); }

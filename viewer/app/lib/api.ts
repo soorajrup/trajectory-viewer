@@ -35,7 +35,14 @@ import {
 
 // In production (served from same origin): use relative URL
 // In dev: use VITE_API_URL environment variable
-export const API_BASE = import.meta.env.VITE_API_URL ?? "";
+// Review build: a share server serves this app under a per-share prefix and
+// names it in this global before the app starts. Absent (the local tool), the
+// upstream behaviour is unchanged.
+const reviewApiBase =
+  typeof window === "undefined"
+    ? undefined
+    : (window as unknown as { __REVIEW_API_BASE__?: string }).__REVIEW_API_BASE__;
+export const API_BASE = reviewApiBase ?? import.meta.env.VITE_API_URL ?? "";
 
 export async function requestStream(
   jobName: string,

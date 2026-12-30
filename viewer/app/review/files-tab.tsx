@@ -1,7 +1,7 @@
 // Review build: what the agent changed on disk, with how sure that is. Ours.
 
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   artifactPathFor,
   fileChanges,
@@ -15,6 +15,7 @@ import { fetchTrialFile, fetchTrialFiles } from "~/lib/api";
 import type { TrialResult } from "~/lib/types";
 import { cn } from "~/lib/utils";
 
+import { did } from "./events";
 import { useTrialReview } from "./use-review";
 import { JUMP_EVENT } from "./use-review-view";
 
@@ -177,7 +178,11 @@ export function FilesTab({
   const changes = useMemo(() => (review.model ? fileChanges(review.model) : null), [review.model]);
   const [selected, setSelected] = useState<string | null>(null);
 
+  // The tab's content is mounted only while the tab is shown.
+  useEffect(() => did("open-files"), []);
+
   const openStep = (stepId: number) => {
+    did("file-step-link", { stepId });
     onOpenTrajectory();
     // The trajectory tab has to become visible before it can scroll.
     setTimeout(() => window.dispatchEvent(new CustomEvent(JUMP_EVENT, { detail: stepId })), 60);

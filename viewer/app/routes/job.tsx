@@ -374,6 +374,10 @@ export default function Job() {
             {job?.name ?? jobName}
           </PageDetailTitle>
           <PageHeaderActions>
+              {/* Review build: the job's unsuccessful trials grouped by cause. */}
+              <Button asChild size="sm" variant="secondary">
+                <Link to="triage" data-review-triage-link>Triage failures</Link>
+              </Button>
               {runStatus?.running && (
                 <Button
                   size="sm"

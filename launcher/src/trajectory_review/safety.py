@@ -34,12 +34,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, quote, urlencode
 
+from . import notes_store
+
 TOKEN_PARAM = "t"
 
 # Routes of Harbor's server this tool refuses, matched as whole routes so that a
 # job, trial or file that happens to be called "upload" or "run" is not caught.
 _REFUSED_ROUTES = re.compile(
-    r"^(?:"
+    r"(?:"
     # Sign-in, starting jobs and the remote-source API contact Harbor's platform
     # or start processes.
     r"/api/auth(?:/.*)?"
@@ -54,18 +56,28 @@ _REFUSED_ROUTES = re.compile(
     # that serves a file as a running page is refused; the file's source is
     # still readable as text.
     r"|/api/jobs/[^/]+/trials/[^/]+/preview/.*"
-    r")/?$"
+    r")/?",
+    # DOTALL and a whole-string match (below): a path with a line break in it
+    # is still the route it would be without one, and is refused the same.
+    re.DOTALL,
 )
 _SIGNED_OUT = b'{"authenticated":false,"username":null}'
+SIGNED_OUT = _SIGNED_OUT
 
 
 def refused_route(path: str) -> bool:
-    return _REFUSED_ROUTES.match(path) is not None
+    # Harbor's router accepts a path with one line break after it as the same
+    # route (its patterns end in "$"), so that form is checked as well.
+    if path.endswith("\n") and _REFUSED_ROUTES.fullmatch(path[:-1]) is not None:
+        return True
+    return _REFUSED_ROUTES.fullmatch(path) is not None
 
 
 def _same(offered: str, token: str) -> bool:
     """Constant-time comparison that accepts any text (compare_digest rejects non-ASCII str)."""
     return secrets.compare_digest(offered.encode("utf-8", "replace"), token.encode("utf-8"))
+
+
 _INLINE_SCRIPT = re.compile(
     r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.DOTALL | re.IGNORECASE
 )
@@ -80,6 +92,15 @@ def cookie_name(port: int) -> str:
     return f"tr_token_{port}"
 
 
+def script_hashes(html: str) -> list[str]:
+    """Hashes of the inline scripts in a page, in the form a content policy takes."""
+    hashes = []
+    for body in _INLINE_SCRIPT.findall(html):
+        digest = hashlib.sha256(body.encode("utf-8")).digest()
+        hashes.append("'sha256-" + base64.b64encode(digest).decode("ascii") + "'")
+    return hashes
+
+
 def inline_script_hashes(index_html: Path | None) -> list[str]:
     """Hashes of the inline scripts in the app's own index.html.
 
@@ -88,12 +109,7 @@ def inline_script_hashes(index_html: Path | None) -> list[str]:
     """
     if index_html is None or not index_html.is_file():
         return []
-    text = index_html.read_text(encoding="utf-8")
-    hashes = []
-    for body in _INLINE_SCRIPT.findall(text):
-        digest = hashlib.sha256(body.encode("utf-8")).digest()
-        hashes.append("'sha256-" + base64.b64encode(digest).decode("ascii") + "'")
-    return hashes
+    return script_hashes(index_html.read_text(encoding="utf-8"))
 
 
 def content_policy(script_hashes: list[str]) -> str:
@@ -117,6 +133,60 @@ def content_policy(script_hashes: list[str]) -> str:
     )
 
 
+def with_safety_headers(headers: list[tuple[bytes, bytes]], policy: str) -> list[tuple[bytes, bytes]]:
+    """Response headers with the content policy and the two fixed headers added where absent.
+
+    Harbor sets its own policy on the trial files it serves as downloads (one
+    that loads and runs nothing); that one is kept where present.
+    """
+    out = list(headers)
+    names = {k.lower() for k, _ in out}
+    if b"content-security-policy" not in names:
+        out.append((b"content-security-policy", policy.encode("latin-1")))
+    if b"x-content-type-options" not in names:
+        out.append((b"x-content-type-options", b"nosniff"))
+    if b"referrer-policy" not in names:
+        out.append((b"referrer-policy", b"no-referrer"))
+    return out
+
+
+def read_only_config(body: bytes, **replace: Any) -> tuple[int, bytes]:
+    """Harbor's config with the capabilities a read-only tool lacks switched off.
+
+    The web app hides its upload and launch controls when these flags are
+    false, so the controls disappear without editing each screen. ``replace``
+    overwrites top-level fields (the share server uses it to keep its own
+    folder path out of the answer). Returns the status and body to send.
+    """
+    try:
+        config = json.loads(body)
+        capabilities = dict(config.get("capabilities") or {})
+        # "pages" off: the web app then shows a saved HTML file as text
+        # instead of offering to run it.
+        capabilities.update(upload=False, launch=False, analysis=False, controls=False, pages=False)
+        config["capabilities"] = capabilities
+        config.update(replace)
+        return 200, json.dumps(config).encode("utf-8")
+    except (ValueError, AttributeError):
+        return 502, b'{"detail":"unreadable config"}'
+
+
+async def captured(app: Any, scope: dict, receive: Any) -> tuple[int, bytes]:
+    """Run ``app`` for one request and return its status and whole body."""
+    status = 200
+    chunks: list[bytes] = []
+
+    async def capture(message: dict) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = message["status"]
+        elif message["type"] == "http.response.body":
+            chunks.append(message.get("body", b""))
+
+    await app(scope, receive, capture)
+    return status, b"".join(chunks)
+
+
 class SafetyMiddleware:
     """ASGI middleware applying the checks described in this module."""
 
@@ -127,8 +197,10 @@ class SafetyMiddleware:
         token: str,
         port: int,
         index_html: Path | None = None,
+        notes: "notes_store.NotesStore | None" = None,
     ) -> None:
         self.app = app
+        self.notes = notes
         self.token = token
         self.cookie = cookie_name(port)
         self.allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -163,7 +235,11 @@ class SafetyMiddleware:
             await _plain(send, 403, "Refused: this server answers only its own local address.")
             return
 
-        if scope["method"] not in ("GET", "HEAD"):
+        # Read-only, with one exception: saving the reviewer's own notes, which
+        # go to the notes folder and never into a trial folder (notes_store.py).
+        if scope["method"] not in ("GET", "HEAD") and not (
+            self.notes is not None and notes_store.is_notes_write(scope["method"], scope["path"])
+        ):
             await _plain(send, 405, "Refused: this review server is read-only.")
             return
 
@@ -211,6 +287,10 @@ class SafetyMiddleware:
             return
 
         path = scope["path"]
+        if path.startswith("/review-api/"):
+            status, body = await notes_store.handle(self.notes, scope, receive, headers, self.allowed_hosts)
+            await _body(send, status, body, b"application/json")
+            return
         if path == "/api/auth/status":
             # The web app asks this on load. Answer "signed out" ourselves
             # instead of letting Harbor check the credential with its platform.
@@ -230,54 +310,18 @@ class SafetyMiddleware:
 
         async def send_with_headers(message: dict) -> None:
             if message["type"] == "http.response.start":
-                out = list(message.get("headers", []))
-                names = {k.lower() for k, _ in out}
-                # Harbor sets its own policy on the trial files it serves as
-                # downloads (one that loads and runs nothing); keep that one
-                # where present.
-                if b"content-security-policy" not in names:
-                    out.append((b"content-security-policy", self.policy.encode("latin-1")))
-                if b"x-content-type-options" not in names:
-                    out.append((b"x-content-type-options", b"nosniff"))
-                if b"referrer-policy" not in names:
-                    out.append((b"referrer-policy", b"no-referrer"))
-                message = {**message, "headers": out}
+                headers = with_safety_headers(message.get("headers", []), self.policy)
+                message = {**message, "headers": headers}
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
 
 
     async def _config(self, scope: dict, receive: Any, send: Any) -> None:
-        """Harbor's config, with the capabilities a read-only local tool lacks switched off.
-
-        The web app hides its upload and launch controls when these flags are
-        false, so the controls disappear without editing each screen.
-        """
-        status = 200
-        chunks: list[bytes] = []
-
-        async def capture(message: dict) -> None:
-            nonlocal status
-            if message["type"] == "http.response.start":
-                status = message["status"]
-            elif message["type"] == "http.response.body":
-                chunks.append(message.get("body", b""))
-
-        await self.app(scope, receive, capture)
-        body = b"".join(chunks)
+        """Harbor's config, with the capabilities a read-only local tool lacks switched off."""
+        status, body = await captured(self.app, scope, receive)
         if status == 200:
-            try:
-                config = json.loads(body)
-                capabilities = dict(config.get("capabilities") or {})
-                # "pages" off: the web app then shows a saved HTML file as text
-                # instead of offering to run it.
-                capabilities.update(
-                    upload=False, launch=False, analysis=False, controls=False, pages=False
-                )
-                config["capabilities"] = capabilities
-                body = json.dumps(config).encode("utf-8")
-            except (ValueError, AttributeError):
-                status, body = 502, b'{"detail":"unreadable config"}'
+            status, body = read_only_config(body)
         await _body(send, status, body, b"application/json")
 
 
@@ -299,3 +343,8 @@ async def _body(send: Any, status: int, body: bytes, content_type: bytes) -> Non
         }
     )
     await send({"type": "http.response.body", "body": body})
+
+
+# The share server (hosted/) sends its refusals with the same helpers.
+send_plain = _plain
+send_body = _body

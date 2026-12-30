@@ -437,6 +437,32 @@ export function firstCommandWord(command: string): string | undefined {
   return basename(word.text) || word.text;
 }
 
+/** Commands that only prepare the shell for the one that follows. */
+const SETUP_WORDS = new Set(['cd', 'pushd', 'set', 'export', 'source', '.']);
+
+/**
+ * The program a command line is mainly about: the first word of its first
+ * simple command that is not shell setup, so `cd /app && pytest -q` gives
+ * `pytest` where `firstCommandWord` gives `cd`. Setup is skipped only when the
+ * next command follows it unconditionally or on success (`&&`, `;`, a new
+ * line). A line that is nothing but setup gives its own first word.
+ */
+export function mainCommandWord(command: string): string | undefined {
+  const parsed = parseShell(unwrapShell(command));
+  let fallback: ShellWord | undefined;
+  for (let k = 0; k < parsed.length; k++) {
+    const simple = parsed[k] as SimpleCommand;
+    if (k > 0 && !['&&', ';', '\n'].includes(simple.separatorBefore)) break;
+    const word = commandWords(simple)[0];
+    if (!word) continue;
+    fallback ??= word;
+    if (word.dynamic) return undefined;
+    if (!SETUP_WORDS.has(word.text)) return basename(word.text) || word.text;
+  }
+  if (!fallback || fallback.dynamic) return undefined;
+  return basename(fallback.text) || fallback.text;
+}
+
 /** A shell command given as an argv array, as one command string. */
 export function joinArgv(argv: readonly string[]): string {
   const first = argv[0];

@@ -11,6 +11,9 @@ dependencies = ["harbor==0.32.*"]
 
 [project.scripts]
 trajectory-review = "trajectory_review.cli:main"
+# The share server and its admin commands (trajectory_review/hosted). Uses
+# starlette, fastapi and uvicorn, which come with harbor; no further dependency.
+trajectory-review-server = "trajectory_review.hosted.admin:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "httpx>=0.27"]

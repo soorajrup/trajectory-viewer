@@ -1,8 +1,8 @@
 // Review build: the Failures column of the trial list. Ours.
 //
 // Each cell reads its trial's trajectory and counts failures. Reads are queued
-// a few at a time so a job with hundreds of trials does not fetch them all at
-// once, and results are kept for the session.
+// a few at a time (see queue.ts) so a job with hundreds of trials does not
+// fetch them all at once, and results are kept for the session.
 
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
@@ -10,22 +10,8 @@ import { useParams } from "react-router";
 import { fetchTrajectory, fetchTrialFiles } from "~/lib/api";
 import type { TrialSummary } from "~/lib/types";
 
+import { queued } from "./queue";
 import { analyse, fetchV2Text, V2_PATH } from "./use-review";
-
-const MAX_AT_ONCE = 4;
-let running = 0;
-const waiting: (() => void)[] = [];
-
-async function queued<T>(task: () => Promise<T>): Promise<T> {
-  if (running >= MAX_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
-  running += 1;
-  try {
-    return await task();
-  } finally {
-    running -= 1;
-    waiting.shift()?.();
-  }
-}
 
 type Count =
   | { kind: "count"; failures: number; source: string; lowerBound: boolean }

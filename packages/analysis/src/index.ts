@@ -8,6 +8,9 @@
  *   fileAtStep      a file's content after a step, when it is known
  *   alignTrials     where two trials of the same task diverge
  *   searchTrial     where a string occurs
+ *   notes           reviewer notes on steps: the file format, validation, merging
+ *   playbackDelayMs how long to show a step when a trial is played back
+ *   failureSignature / groupFailures   triage of a whole job by cause
  */
 
 export { flattenActions } from './model';
@@ -35,7 +38,48 @@ export type { SearchHit, SearchOptions } from './search';
 export { listStatusRules, statusRuleLabel } from './agents/index';
 export type { StatusRule } from './agents/index';
 
-export { firstCommandWord, inferShellFileOps } from './shell';
+export { firstCommandWord, inferShellFileOps, mainCommandWord } from './shell';
 
 export { artifactPathFor, parseArtifactManifest } from './artifacts';
 export type { ArtifactManifestEntry } from './artifacts';
+
+export { NOTES_FILE_NAME, NOTES_FORMAT, NOTES_LIMIT, NOTE_LABELS, NOTE_TEXT_LIMIT, buildNotesFile, mergeNotes, notesByStep, notesTarget, parseNotesFile, sameNote, validateNotesFile } from './notes';
+export type { NoteLabel, NotesFile, NotesFileResult, NotesMerge, ReviewNote } from './notes';
+
+export { PLAYBACK_COMPRESSION, PLAYBACK_MAX_MS, PLAYBACK_MIN_MS, PLAYBACK_SPEEDS, PLAYBACK_UNKNOWN_MS, playbackDelayMs } from './playback';
+export type { PlaybackSpeed } from './playback';
+
+export { SIGNATURE_BASIS_LABEL, agentModelLabel, failedTestsFromCtrf, failureSignature, groupFailures, triageTotals, trialOutcome } from './triage';
+export type { CtrfReading, FailureSignature, OutcomeCall, SignatureBasis, SignatureInput, Tally, TriageGroup, TriageOutcome, TriageState, TriageTotals, TriageTrial } from './triage';
+
+export {
+  DEFAULT_LOOP_THRESHOLD,
+  DEFAULT_REPEAT_THRESHOLD,
+  FLAG_DESCRIPTIONS,
+  FLAG_KINDS,
+  flagStatus,
+  integrityFlags,
+  isRewardPath,
+  isSolutionPath,
+  isTestPath,
+} from './integrity';
+export type { FlagKind, FlagSeverity, IntegrityFlag, IntegrityOptions, IntegrityReport } from './integrity';
+
+export { QUERY_FIELDS, QUERY_HELP, matchRow, parseQuery, runQuery } from './query';
+export type {
+  HasWhat,
+  MatchResult,
+  NumberField,
+  NumberOp,
+  ParsedQuery,
+  QueryError,
+  QuerySort,
+  QueryTerm,
+  SortField,
+  TextField,
+  Totals,
+  TrialRow,
+} from './query';
+
+export { DEFAULT_COHORT_LIMIT, DEFAULT_COHORT_SHARE, compareAgainst } from './cohort';
+export type { CohortComparison, CohortMember, CohortOptions } from './cohort';

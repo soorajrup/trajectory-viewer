@@ -1,16 +1,20 @@
-// Review build: the strip, the failure controls, search and the minimap above a trajectory. Ours.
+// Review build: the strip, the failure controls, search, play back, notes and the minimap above a trajectory. Ours.
 
+import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
-import type { Mark } from "@review/analysis";
+import { PLAYBACK_SPEEDS, type Mark } from "@review/analysis";
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Kbd } from "~/components/ui/kbd";
 import { cn } from "~/lib/utils";
 
+import { did } from "./events";
+import { NotesMenu, StepNotes } from "./notes";
 import type { TrialReview } from "./use-review";
-import type { ReviewView } from "./use-review-view";
+import type { Playback, ReviewView } from "./use-review-view";
 
 const STRIP_TONE: Record<string, string> = {
   "failed-with-failures": "border-destructive/30 bg-destructive/10",
@@ -34,7 +38,9 @@ function worst(marks: Mark[] | undefined): "failure" | "warning" | "benign" | nu
 function isTyping(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
   if (!element) return false;
-  return element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName);
+  if (element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)) return true;
+  // Inside an open panel or dialog (the notes panel, for one) keys belong to it.
+  return typeof element.closest === "function" && element.closest('[role="dialog"], [data-review-note-form]') !== null;
 }
 
 export function ReviewPanel({
@@ -57,7 +63,10 @@ export function ReviewPanel({
   // Keys work only while this trajectory is on screen (its tab may be hidden).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.metaKey) return;
+      // On many keyboards a bracket is typed with Alt or AltGr held, so those are let through for brackets only.
+      const bracket = event.key === "[" || event.key === "]";
+      if ((event.ctrlKey || event.altKey) && !(bracket && event.altKey)) return;
       if (rootRef.current?.offsetParent === null) return;
       if (isTyping(event.target)) return;
       if (event.key === "/") {
@@ -68,6 +77,15 @@ export function ReviewPanel({
         if (!view.failureStepIds.length) return;
         event.preventDefault();
         view.nextFailure(event.shiftKey ? -1 : 1);
+        did("jump-failure", { by: "key" });
+      } else if (event.key === "p" && !event.shiftKey) {
+        if (!view.playback.total) return;
+        event.preventDefault();
+        view.playback.toggle();
+      } else if (bracket) {
+        if (!view.playback.total) return;
+        event.preventDefault();
+        view.playback.stepBy(event.key === "]" ? 1 : -1);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -110,7 +128,10 @@ export function ReviewPanel({
               key={`${link.label}-${link.stepId}`}
               type="button"
               className="underline underline-offset-2 hover:text-foreground"
-              onClick={() => view.jump(link.stepId)}
+              onClick={() => {
+                view.jump(link.stepId);
+                did("strip-link", { stepId: link.stepId });
+              }}
             >
               {link.label}
             </button>
@@ -160,10 +181,10 @@ export function ReviewPanel({
           )}
           {failureTotal > 0 && (
             <span className="flex items-center gap-1">
-              <Button type="button" variant="secondary" size="sm" className="h-6 px-2" onClick={() => view.nextFailure(-1)} aria-label="Previous failure">
+              <Button type="button" variant="secondary" size="sm" className="h-6 px-2" onClick={() => { view.nextFailure(-1); did("jump-failure", { by: "button" }); }} aria-label="Previous failure">
                 ↑
               </Button>
-              <Button type="button" variant="secondary" size="sm" className="h-6 px-2" onClick={() => view.nextFailure(1)} aria-label="Next failure">
+              <Button type="button" variant="secondary" size="sm" className="h-6 px-2" onClick={() => { view.nextFailure(1); did("jump-failure", { by: "button" }); }} aria-label="Next failure">
                 ↓
               </Button>
               <Kbd>e</Kbd>
@@ -215,24 +236,42 @@ export function ReviewPanel({
         </div>
       </div>
 
-      <div className="flex h-3 w-full items-stretch gap-px" role="list" aria-label="Steps, with failure marks" data-review-minimap>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <PlaybackControls playback={view.playback} currentStepId={view.currentStepId} />
+        <div className="ml-auto">
+          <NotesMenu view={view} />
+        </div>
+      </div>
+
+      {/* Room above the ticks for the cap that marks a step with a note. */}
+      <div className="flex h-5 w-full items-stretch gap-px pt-2" role="list" aria-label="Steps, with failure marks and notes" data-review-minimap>
         {stepIds.map((stepId) => {
           const level = worst(view.marksByStep.get(stepId) as Mark[] | undefined);
           const hit = view.hitsByStep.has(stepId);
+          const noteCount = view.notes.byStep.get(stepId)?.length ?? 0;
+          const current = view.currentStepId === stepId;
+          const playhead = current && view.playback.on;
           return (
             <button
               key={stepId}
               type="button"
               role="listitem"
-              title={`Step ${stepId}${level === "failure" ? ": failure" : level === "warning" ? ": output truncated" : level === "benign" ? ": non-zero exit, likely benign" : ""}${hit ? " (search match)" : ""}`}
+              title={`Step ${stepId}${level === "failure" ? ": failure" : level === "warning" ? ": output truncated" : level === "benign" ? ": non-zero exit, likely benign" : ""}${hit ? " (search match)" : ""}${noteCount ? ` (${noteCount} ${noteCount === 1 ? "note" : "notes"})` : ""}${playhead ? " (play back is here)" : ""}`}
               onClick={() => view.jump(stepId)}
+              data-review-tick={stepId}
+              data-review-noted={noteCount > 0 ? noteCount : undefined}
+              data-review-playhead={playhead ? "" : undefined}
               className={cn(
-                "min-w-[2px] flex-1 rounded-[1px] bg-accent hover:bg-foreground/40",
+                "relative min-w-[2px] flex-1 rounded-[1px] bg-accent hover:bg-foreground/40",
                 level === "failure" && "bg-destructive",
                 level === "warning" && "bg-warning",
                 level === "benign" && "bg-muted-foreground/50",
                 hit && "outline outline-1 outline-foreground",
-                view.currentStepId === stepId && "ring-1 ring-foreground",
+                current && "ring-1 ring-foreground",
+                playhead && "z-10 -my-1 ring-2",
+                // A step with a note carries a cap above its tick, as wide as the tick and never thinner than a dot.
+                noteCount > 0 &&
+                  "before:absolute before:-top-2 before:left-1/2 before:h-1 before:w-full before:min-w-1.5 before:-translate-x-1/2 before:rounded-full before:bg-foreground before:content-['']",
               )}
             />
           );
@@ -264,9 +303,18 @@ const MARK_TONE: Record<Mark["kind"], string> = {
   "benign-nonzero": "border-border bg-muted text-muted-foreground",
 };
 
-/** Mark chips and search snippets shown in a step's header row. */
+/** What the review adds to a step's header row: mark chips, search snippets, and the step's notes. */
 export function StepMarks({ stepId, view }: { stepId: number; view: ReviewView | undefined }) {
   if (!view) return null;
+  return (
+    <>
+      <StepMarkChips stepId={stepId} view={view} />
+      <StepNotes stepId={stepId} view={view} />
+    </>
+  );
+}
+
+function StepMarkChips({ stepId, view }: { stepId: number; view: ReviewView }) {
   const marks = view.marksByStep.get(stepId);
   const hits = view.hitsByStep.get(stepId);
   if (!marks?.length && !hits?.length) return null;
@@ -304,5 +352,96 @@ export function CollapsedRun({ stepIds, view }: { stepIds: number[]; view: Revie
     >
       {stepIds.length} steps without marks (steps {stepIds[0]}–{stepIds[stepIds.length - 1]}). Show
     </button>
+  );
+}
+
+/** Play, pause and step through the trial; closed until it is first used. */
+function PlaybackControls({ playback, currentStepId }: { playback: Playback; currentStepId: number | null }) {
+  if (!playback.total) return null;
+  if (!playback.on) {
+    return (
+      <span className="flex items-center gap-1.5">
+        <Button type="button" variant="secondary" size="sm" className="h-7" onClick={playback.play} data-review-playback="closed">
+          <HugeiconsIcon icon={PlayIcon} strokeWidth={2} className="size-3.5" aria-hidden="true" />
+          Play back
+        </Button>
+        <Kbd>p</Kbd>
+      </span>
+    );
+  }
+  const atStep = playback.position >= 0;
+  const numbered = currentStepId === playback.position + 1;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-review-playback={playback.playing ? "playing" : "paused"}>
+      <span className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="h-7 px-2"
+          onClick={() => playback.stepBy(-1)}
+          disabled={playback.position <= 0}
+          aria-label="Previous step"
+          title="Previous step ( [ )"
+        >
+          <HugeiconsIcon icon={PreviousIcon} strokeWidth={2} className="size-3.5" aria-hidden="true" />
+        </Button>
+        <Button type="button" size="sm" className="h-7 w-[5.25rem]" onClick={playback.toggle} title={playback.playing ? "Pause ( p )" : "Play ( p )"}>
+          <HugeiconsIcon icon={playback.playing ? PauseIcon : PlayIcon} strokeWidth={2} className="size-3.5" aria-hidden="true" />
+          {playback.playing ? "Pause" : "Play"}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="h-7 px-2"
+          onClick={() => playback.stepBy(1)}
+          disabled={playback.position >= playback.total - 1}
+          aria-label="Next step"
+          title="Next step ( ] )"
+        >
+          <HugeiconsIcon icon={NextIcon} strokeWidth={2} className="size-3.5" aria-hidden="true" />
+        </Button>
+      </span>
+      <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground" data-review-playback-position>
+        {atStep
+          ? numbered
+            ? `step ${currentStepId} of ${playback.total}`
+            : `step ${currentStepId} (${playback.position + 1} of ${playback.total})`
+          : `${playback.total} steps`}
+      </span>
+      <span className="flex items-center gap-0.5" role="group" aria-label="Speed">
+        {PLAYBACK_SPEEDS.map((speed) => (
+          <button
+            key={speed}
+            type="button"
+            aria-pressed={playback.speed === speed}
+            onClick={() => playback.setSpeed(speed)}
+            className={cn(
+              "h-6 rounded px-1.5 font-mono text-xs",
+              playback.speed === speed ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            {speed}x
+          </button>
+        ))}
+      </span>
+      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+        <Kbd>p</Kbd>
+        <Kbd>[</Kbd>
+        <Kbd>]</Kbd>
+      </span>
+      <button
+        type="button"
+        className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:no-underline disabled:opacity-50"
+        onClick={playback.restart}
+        disabled={playback.position === 0}
+      >
+        From the first step
+      </button>
+      <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground" onClick={playback.stop}>
+        Stop
+      </Button>
+    </div>
   );
 }

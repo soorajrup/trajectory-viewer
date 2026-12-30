@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import HARBOR_SERIES, __version__
+from .notes_store import NotesStore, default_dir as default_notes_dir
 from .safety import TOKEN_PARAM, SafetyMiddleware, new_token
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -171,7 +172,14 @@ def pick_port(spec: str) -> int:
     raise StartError(f"No free port between {start} and {end}. Pass another range with --port.")
 
 
-def build_app(jobs_dir: Path, *, port: int, token: str, static_dir: Path | None = None):
+def build_app(
+    jobs_dir: Path,
+    *,
+    port: int,
+    token: str,
+    static_dir: Path | None = None,
+    notes_dir: Path | None = None,
+):
     """Harbor's viewer server for ``jobs_dir``, wrapped in the safety checks."""
     # Harbor's pricing route imports litellm, which by default downloads its
     # price table from the internet when first imported. This makes it use the
@@ -186,13 +194,37 @@ def build_app(jobs_dir: Path, *, port: int, token: str, static_dir: Path | None 
             "Rebuild it with scripts/build-preview.sh."
         )
     inner = create_app(jobs_dir, mode="jobs", static_dir=static)
-    return SafetyMiddleware(inner, token=token, port=port, index_html=static / "index.html")
+    notes = NotesStore(notes_dir) if notes_dir is not None else None
+    return SafetyMiddleware(inner, token=token, port=port, index_html=static / "index.html", notes=notes)
+
+
+# Words that, as the first argument, mean a sharing command instead of a folder
+# to review. A folder with one of these names can still be reviewed as ./share.
+SHARING_COMMANDS = ("login", "logout", "share", "shares")
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else list(argv)
+    if arguments and arguments[0] in SHARING_COMMANDS:
+        from . import client
+
+        return client.main(arguments)
+    if arguments and arguments[0] == "fetch":
+        from . import hub
+
+        return hub.main(arguments[1:])
+
     parser = argparse.ArgumentParser(
         prog="trajectory-review",
         description="Review Harbor trials on this machine. Nothing is uploaded.",
+        epilog=(
+            "To review something that is on Harbor Hub: "
+            "`trajectory-review fetch <address of the trial or job page>`. "
+            "Sharing is separate and only happens when asked for: "
+            "`trajectory-review login --server URL`, `trajectory-review share <folder>`, "
+            "`trajectory-review shares`, `trajectory-review logout`. "
+            "Each has its own --help."
+        ),
     )
     parser.add_argument(
         "folder",
@@ -202,8 +234,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--port", default="8090-8099", help="port or range (default: 8090-8099)")
     parser.add_argument("--no-open", action="store_true", help="do not open the browser")
+    parser.add_argument(
+        "--notes-dir",
+        help="where your notes and verdicts are saved (default: ~/.local/share/trajectory-review/notes)",
+    )
+    parser.add_argument(
+        "--no-notes-store",
+        action="store_true",
+        help="save nothing on disk; notes then live in the browser only",
+    )
     parser.add_argument("--version", action="version", version=f"trajectory-review {__version__}")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
 
     try:
         harbor_version = check_harbor()
@@ -211,7 +252,10 @@ def main(argv: list[str] | None = None) -> int:
         jobs_dir, first_page = resolve_jobs_dir(named)
         port = pick_port(args.port)
         token = new_token()
-        app = build_app(jobs_dir, port=port, token=token)
+        notes_dir = None
+        if not args.no_notes_store:
+            notes_dir = Path(args.notes_dir).expanduser() if args.notes_dir else default_notes_dir()
+        app = build_app(jobs_dir, port=port, token=token, notes_dir=notes_dir)
     except StartError as problem:
         print(f"trajectory-review: {problem}", file=sys.stderr)
         return 2
@@ -223,6 +267,8 @@ def main(argv: list[str] | None = None) -> int:
     if first_page != "/":
         print("  (only this folder is readable through the tool; files added to it after now are not picked up)")
     print(f"  harbor {harbor_version}, read-only, this machine only", flush=True)
+    if notes_dir is not None:
+        print(f"  your notes and verdicts are saved in {notes_dir}", flush=True)
 
     # The link is printed, and the browser opened, only once the server answers:
     # a link shown a moment too early opens on "connection refused".

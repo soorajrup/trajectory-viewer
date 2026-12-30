@@ -4,7 +4,7 @@
 // page lists other trials of the same task to pick the partner from.
 
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import { alignTrials, type ActionRef, type Alignment } from "@review/analysis";
 
@@ -14,6 +14,7 @@ import type { TrialResult, TrialSummary } from "~/lib/types";
 import { getTrialUrl } from "~/lib/urls";
 import { cn } from "~/lib/utils";
 
+import { did } from "./events";
 import { PRODUCT_NAME } from "./flags";
 import { useTrialReview, type TrialReview } from "./use-review";
 import { STEP_PARAM } from "./use-review-view";
@@ -324,6 +325,17 @@ export default function CompareTrials() {
     () => (modelA && modelB && sameTask ? alignTrials(modelA, modelB) : null),
     [modelA, modelB, sameTask],
   );
+
+  // Said once per address: the page opened with one trial, or a comparison of two was shown.
+  const keyA = refA ? refText(refA) : null;
+  const keyB = refB ? refText(refB) : null;
+  useEffect(() => {
+    if (keyA && !keyB) did("compare-open", { a: keyA });
+  }, [keyA, keyB]);
+  const compared = alignment !== null;
+  useEffect(() => {
+    if (compared && keyA && keyB) did("compare-pick", { a: keyA, b: keyB });
+  }, [compared, keyA, keyB]);
 
   let body: React.ReactNode;
   if (!refA) {

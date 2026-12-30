@@ -1,8 +1,10 @@
-// Review build: view state for the failure workflow (marks, jumps, collapsing, search). Ours.
+// Review build: view state for a trial under review (marks, jumps, collapsing, search, notes, play back). Ours.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { searchTrial, type Mark, type SearchHit } from "@review/analysis";
+import { playbackDelayMs, searchTrial, type Mark, type PlaybackSpeed, type SearchHit } from "@review/analysis";
 
+import { did } from "./events";
+import { useNotes, type NotesState } from "./use-notes";
 import type { TrialReview } from "./use-review";
 
 export const JUMP_EVENT = "review:jump";
@@ -35,16 +37,59 @@ export interface ReviewView {
   nextFailure: (direction: 1 | -1) => void;
   nextHit: (direction: 1 | -1) => void;
   currentStepId: number | null;
+  notes: NotesState;
+  /** Steps that carry a note, in trial order. */
+  notedStepIds: number[];
+  nextNote: (direction: 1 | -1) => void;
+  playback: Playback;
+}
+
+/** Stepping through the trial like a recording. */
+export interface Playback {
+  /** The play back controls are open (playing or paused). */
+  on: boolean;
+  playing: boolean;
+  speed: PlaybackSpeed;
+  setSpeed: (speed: PlaybackSpeed) => void;
+  /** Play from the current step (the first when there is none, or when the current one is the last). */
+  play: () => void;
+  pause: () => void;
+  toggle: () => void;
+  /** Go to the next or previous step; playing carries on from there. */
+  stepBy: (direction: 1 | -1) => void;
+  /** Go back to the first step. */
+  restart: () => void;
+  /** Stop playing and close the controls. */
+  stop: () => void;
+  /** 0-based position of the current step among the steps, or -1. */
+  position: number;
+  total: number;
+}
+
+const PLAYHEAD_CLASS = "review-playhead";
+
+function reducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
 
 function stepElement(root: HTMLElement | null, stepId: number): HTMLElement | null {
   return (root ?? document).querySelector<HTMLElement>(`[data-review-step="${stepId}"]`);
 }
 
-function scrollToStep(element: HTMLElement, smooth: boolean) {
+function clearPlayhead() {
+  for (const other of document.querySelectorAll(`.${PLAYHEAD_CLASS}`)) other.classList.remove(PLAYHEAD_CLASS);
+}
+
+function scrollToStep(element: HTMLElement, smooth: boolean, playhead: boolean) {
   const header = document.querySelector("header")?.getBoundingClientRect().height ?? 0;
-  const top = element.getBoundingClientRect().top + window.scrollY - header - 16;
-  window.scrollTo({ top: Math.max(0, top), behavior: smooth ? "smooth" : "instant" });
+  // The trial page's tab bar stays stuck under the header once the page is scrolled to a step.
+  const tabs = document.querySelector(".detail-tabs")?.getBoundingClientRect().height ?? 0;
+  const top = element.getBoundingClientRect().top + window.scrollY - header - tabs - 16;
+  // With the system's "reduce motion" setting the page moves at once.
+  window.scrollTo({ top: Math.max(0, top), behavior: smooth && !reducedMotion() ? "smooth" : "instant" });
+  // While playing back, the current step keeps a marker after the flash has faded.
+  clearPlayhead();
+  if (playhead) element.classList.add(PLAYHEAD_CLASS);
   // Only the step just landed on carries the highlight.
   for (const other of document.querySelectorAll(".review-flash")) other.classList.remove("review-flash");
   // Restart the animation when the same step is jumped to twice.
@@ -99,6 +144,14 @@ export function useReviewView(
   }, [hits]);
   const hitStepIds = useMemo(() => ids.filter((id) => hitsByStep.has(id)), [ids, hitsByStep]);
   const hitCount = useMemo(() => hits.reduce((sum, hit) => sum + hit.matchCount, 0), [hits]);
+  useEffect(() => {
+    if (hits.length > 0) did("search", { steps: hitStepIds.length });
+    // Once per search that found something, not on every render.
+  }, [hits]);
+
+  // --- notes ----------------------------------------------------------------
+  const notes = useNotes(options.landOnOpen ? (review.target ?? null) : null, ids);
+  const notedStepIds = useMemo(() => ids.filter((id) => notes.byStep.has(id)), [ids, notes.byStep]);
 
   // --- collapsing -----------------------------------------------------------
   // Only when failure data is available: an unknown trial must not look clean.
@@ -117,7 +170,12 @@ export function useReviewView(
     const keep = new Array<boolean>(ids.length).fill(false);
     ids.forEach((id, index) => {
       const anchor =
-        marksByStep.has(id) || hitsByStep.has(id) || revealed.has(id) || index < 2 || index >= ids.length - 2;
+        marksByStep.has(id) ||
+        hitsByStep.has(id) ||
+        notes.byStep.has(id) ||
+        revealed.has(id) ||
+        index < 2 ||
+        index >= ids.length - 2;
       if (!anchor) return;
       for (let i = Math.max(0, index - CONTEXT_STEPS); i <= Math.min(ids.length - 1, index + CONTEXT_STEPS); i++) {
         keep[i] = true;
@@ -134,11 +192,13 @@ export function useReviewView(
       }
     }
     return hidden;
-  }, [canCollapse, collapsed, ids, marksByStep, hitsByStep, revealed]);
+  }, [canCollapse, collapsed, ids, marksByStep, hitsByStep, notes.byStep, revealed]);
 
   // --- jumping --------------------------------------------------------------
   const [currentStepId, setCurrentStepId] = useState<number | null>(null);
   const pending = useRef<{ stepId: number; smooth: boolean } | null>(null);
+  // Read when a jump lands, which can be a frame or a render after it was asked for.
+  const playbackOn = useRef(false);
 
   const flush = useCallback(() => {
     const target = pending.current;
@@ -146,7 +206,7 @@ export function useReviewView(
     const element = stepElement(rootRef.current, target.stepId);
     if (!element || element.offsetParent === null) return;
     pending.current = null;
-    scrollToStep(element, target.smooth);
+    scrollToStep(element, target.smooth, playbackOn.current);
   }, [rootRef]);
 
   const reveal = useCallback((stepIdsToShow: number[]) => {
@@ -194,6 +254,96 @@ export function useReviewView(
   );
   const nextFailure = useCallback((direction: 1 | -1) => step(failureStepIds, direction), [step, failureStepIds]);
   const nextHit = useCallback((direction: 1 | -1) => step(hitStepIds, direction), [step, hitStepIds]);
+  const nextNote = useCallback((direction: 1 | -1) => step(notedStepIds, direction), [step, notedStepIds]);
+
+  // --- play back ------------------------------------------------------------
+  const [playbackOpen, setPlaybackOpen] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(1);
+  const position = currentStepId === null ? -1 : ids.indexOf(currentStepId);
+  // Step times come from the file the review was read from; a step it does not list has no known time.
+  const stepTimes = useMemo(() => {
+    const map = new Map<number, string | undefined>();
+    for (const item of review.model?.steps ?? []) if (!map.has(item.stepId)) map.set(item.stepId, item.timestamp);
+    return map;
+  }, [review.model]);
+
+  const openPlayback = useCallback(() => {
+    playbackOn.current = true;
+    setPlaybackOpen(true);
+  }, []);
+
+  const play = useCallback(() => {
+    if (!ids.length) return;
+    openPlayback();
+    // Nothing is left to play from the last step, so playing from there starts over.
+    const from = position < 0 || position >= ids.length - 1 ? 0 : position;
+    jump(ids[from]);
+    setPlaying(true);
+    did("playback-start", { stepId: ids[from], speed });
+  }, [ids, position, jump, openPlayback, speed]);
+
+  const pause = useCallback(() => setPlaying(false), []);
+
+  const stepBy = useCallback(
+    (direction: 1 | -1) => {
+      if (!ids.length) return;
+      openPlayback();
+      jump(ids[Math.min(ids.length - 1, Math.max(0, position + direction))]);
+    },
+    [ids, position, jump, openPlayback],
+  );
+
+  const restart = useCallback(() => {
+    if (!ids.length) return;
+    openPlayback();
+    jump(ids[0]);
+  }, [ids, jump, openPlayback]);
+
+  const stop = useCallback(() => {
+    playbackOn.current = false;
+    setPlaying(false);
+    setPlaybackOpen(false);
+    clearPlayhead();
+  }, []);
+
+  // While playing, each step is shown for a time that follows the real gap to the next one.
+  useEffect(() => {
+    if (!playing) return;
+    if (position < 0 || position >= ids.length - 1) {
+      setPlaying(false);
+      return;
+    }
+    const next = ids[position + 1];
+    const delay = playbackDelayMs(stepTimes.get(ids[position]), stepTimes.get(next), speed);
+    const timer = setTimeout(() => {
+      // The trajectory's tab was left: wait there instead of moving on unseen.
+      if (rootRef.current?.offsetParent === null) setPlaying(false);
+      else jump(next);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [playing, position, ids, stepTimes, speed, jump, rootRef]);
+
+  // Another trial: play back starts closed.
+  useEffect(() => stop, [trialKey, stop]);
+
+  const playback = useMemo<Playback>(
+    () => ({
+      on: playbackOpen,
+      playing,
+      speed,
+      setSpeed,
+      play,
+      pause,
+      toggle: playing ? pause : play,
+      stepBy,
+      restart,
+      stop,
+      position,
+      total: ids.length,
+    }),
+    [playbackOpen, playing, speed, play, pause, stepBy, restart, stop, position, ids.length],
+  );
 
   // Jumps asked for by other tabs (the Files tab links each hunk to its step).
   useEffect(() => {
@@ -204,6 +354,19 @@ export function useReviewView(
     window.addEventListener(JUMP_EVENT, onJump);
     return () => window.removeEventListener(JUMP_EVENT, onJump);
   }, [jump]);
+
+  // The review of a trial page became ready: said once per trial.
+  const announced = useRef<string | null>(null);
+  const openJob = review.target?.jobName;
+  const openTrial = review.target?.trialName;
+  useEffect(() => {
+    if (!options.landOnOpen || review.status !== "ready" || openJob === undefined || openTrial === undefined) return;
+    // Keyed by name: the review object is rebuilt when more of the trial loads.
+    const key = JSON.stringify([openJob, openTrial]);
+    if (announced.current === key) return;
+    announced.current = key;
+    did("open-trial", { job: openJob, trial: openTrial });
+  }, [options.landOnOpen, review.status, openJob, openTrial]);
 
   // Open at the step the strip names, once per trial, unless the address already points somewhere.
   const landed = useRef<unknown>(null);
@@ -238,5 +401,9 @@ export function useReviewView(
     nextFailure,
     nextHit,
     currentStepId,
+    notes,
+    notedStepIds,
+    nextNote,
+    playback,
   };
 }

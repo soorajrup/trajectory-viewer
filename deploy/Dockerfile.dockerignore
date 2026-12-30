@@ -1,0 +1,3 @@
+# The image needs one file from the repository: the wheel.
+*
+!launcher/dist/*.whl
