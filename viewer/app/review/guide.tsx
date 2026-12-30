@@ -81,6 +81,9 @@ export function GuideControl() {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const [focusPanel, setFocusPanel] = useState(0);
   const [announcement, setAnnouncement] = useState("");
+  // The navbar leaves an empty element under the bar for the first-use offer.
+  const [offerSlot, setOfferSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setOfferSlot(document.getElementById("review-guide-offer-slot")), []);
 
   // A lesson is ticked when the page says its action was carried out.
   useEffect(() => {
@@ -148,23 +151,26 @@ export function GuideControl() {
         </span>
       )}
       {offer &&
-        // A card over the corner of the page, not a line in the navbar: a
-        // line there was easy to miss, and a newcomer who misses it never
-        // learns the tool has a guide. It is not a dialog: it covers a corner,
-        // takes no focus, and the app works under it until it is answered.
+        offerSlot &&
+        // A band across the page, under the bar: a line inside the navbar was
+        // easy to miss, and a newcomer who misses it never learns the tool has
+        // a guide. It sits in the page's flow, so it covers nothing: the page
+        // moves down to make room and works as usual until it is answered.
         createPortal(
           <div
-            className="fixed right-4 bottom-16 z-30 w-[22rem] max-w-[calc(100vw-2rem)] rounded-lg border bg-card p-4 text-sm shadow-lg"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-primary/10 px-4 py-2.5 text-sm"
             role="group"
             aria-label="Guide offer"
             data-review-guide-offer
           >
-            <p className="text-base font-medium">New here? Take the tour</p>
-            <p className="mt-1 text-muted-foreground">
-              {lessons.length} short lessons, one for each thing the tool does. Each has you do it for real{demo ? " on this demo job" : ""}, and ticks itself when you
-              have.
+            <p className="min-w-0">
+              <span className="font-medium">New here? Take the tour.</span>{" "}
+              <span className="text-muted-foreground">
+                {lessons.length} short lessons, one for each thing the tool does. Each has you do it for real{demo ? " on this demo job" : ""}, and ticks itself when
+                you have.
+              </span>
             </p>
-            <div className="mt-3 flex items-center gap-3">
+            <span className="flex shrink-0 items-center gap-3">
               <button type="button" className={cn(PRIMARY, "shrink-0 whitespace-nowrap")} onClick={open} data-review-guide-offer-take>
                 Take the tour
               </button>
@@ -176,12 +182,9 @@ export function GuideControl() {
               >
                 Not now
               </button>
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              You can open it later with the <span className="font-medium text-foreground">Guide</span> button at the top right.
-            </p>
+            </span>
           </div>,
-          document.body,
+          offerSlot,
         )}
       {unsaved && !state.open && (
         <button type="button" className={cn(TEXT_LINK, "text-sm whitespace-nowrap text-destructive")} onClick={open} data-review-guide-unsaved>

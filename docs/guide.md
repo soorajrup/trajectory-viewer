@@ -199,9 +199,9 @@ A missing file is shown as missing. It is never shown as zero, as passed, or as 
 **What it is for.** Learning each feature by using it once, on real pages.
 
 **How to use it.** The first time the app opens it offers "New here? Take the
-tour" in a card at the bottom right of the page. "Not now" puts the offer away
-for good; the **Guide** button in the bar at the top is always there (key
-`g`). The guide opens beside
+tour" in a band across the top of the page, under the bar. "Not now" puts the
+offer away for good; the **Guide** button in the bar at the top is always
+there (key `g`). The guide opens beside
 the page, never over it. Each lesson has one sentence on what the feature is
 for, the exact action to take, and a **Take me there** link to the right page
 of the job that is open. A lesson is ticked by itself when you carry out its

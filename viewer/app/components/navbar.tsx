@@ -177,6 +177,8 @@ export function ViewerShell({
             </div>
           </div>
         </header>
+        {/* Review build: where the guide's first-use offer is shown, under the bar and above the page. */}
+        <div id="review-guide-offer-slot" />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
           {children}
         </div>

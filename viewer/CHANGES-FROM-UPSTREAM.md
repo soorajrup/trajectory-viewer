@@ -32,7 +32,7 @@ Kept short on purpose: every line here is a place a merge from upstream can conf
 | `app/app.css` | Theme variables set to Harbor Hub's tokens; Inter for text; 8px radius; `success` and `warning` colours; a flash animation for jumps; a bar on the step play back is at. |
 | `public/favicon.svg`, `public/favicon.ico` | Harbor's wordmark replaced by a neutral mark; the `.ico` removed. |
 | `app/root.tsx` | The `.ico` link removed. |
-| `app/components/navbar.tsx` | Name placeholder instead of "HARBOR"; sign-in button hidden; one added element, `<GuideControl />` (the Guide button, the demo badge and the first-use offer). |
+| `app/components/navbar.tsx` | Name placeholder instead of "HARBOR"; sign-in button hidden; an empty `<div id="review-guide-offer-slot" />` under the bar, where the guide's first-use offer is shown; one added element, `<GuideControl />` (the Guide button, the demo badge and the first-use offer). |
 | `app/routes/rollouts.tsx`, `app/routes/run.tsx` | Page titles no longer say Harbor. |
 | `app/routes/job.tsx`, `app/routes/home.tsx` | Delete button hidden; sign-in status not requested; run status not polled (the route is refused); model analysis off. `job.tsx` also has two links in its header, "Triage failures" and "Review queue", and says what to do when the job has no trials (`<NoTrialsHelp />`). `home.tsx` says how to get trials when the folder has no jobs (`<NoJobsHelp />`, in place of upstream's hint, which is kept and hidden). |
 | `app/components/rollout-columns.tsx` | A Failures column and a Flags column after Reward, each with a "?" link to the help page in its header. |
