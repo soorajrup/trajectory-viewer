@@ -10,6 +10,9 @@ export default [
   route("jobs/:jobName", "routes/job.tsx"),
   // Review build: a job's unsuccessful trials grouped by cause.
   route("jobs/:jobName/triage", "review/triage.tsx"),
+  // Review build: the review queue, for one job and for all jobs.
+  route("jobs/:jobName/review", "review/review-queue.tsx", { id: "review-queue-job" }),
+  route("review", "review/review-queue.tsx", { id: "review-queue-all" }),
   route("jobs/:jobName/trials/:trialName", "routes/trial.tsx"),
   route("task-definitions", "routes/task-definitions.tsx"),
   route("task-definitions/:taskName", "routes/task-definition.tsx"),

@@ -160,3 +160,44 @@ def test_link_is_announced_only_once_the_port_answers(capsys):
         listener.listen()
         announce_when_ready(port, "http://127.0.0.1/x?t=abc", open_browser=False)
     assert "Open: http://127.0.0.1/x?t=abc" in capsys.readouterr().out
+
+
+def test_a_named_job_keeps_its_own_top_level_files(tmp_path: Path):
+    job = _job(tmp_path / "home" / "job-a")
+    (job / "config.json").write_text('{"job_name": "job-a"}')
+    (job / "result.json").write_text("{}")
+    (job / "unrelated.txt").write_text("not a job file")
+    jobs_dir, _ = resolve_jobs_dir(job)
+    names = _everything_under(jobs_dir)
+    assert "job-a/config.json" in names and "job-a/result.json" in names
+    assert "job-a/unrelated.txt" not in names
+    assert (jobs_dir / "job-a" / "config.json").read_text() == '{"job_name": "job-a"}'
+
+
+def test_the_copy_limit_covers_the_whole_job_not_each_trial(tmp_path: Path, monkeypatch):
+    job = tmp_path / "job"
+    for name in ("trial-1", "trial-2", "trial-3"):
+        trial = _trial(job / name)
+        (trial / "agent" / "big.bin").write_bytes(b"x" * 400)
+
+    def no_links(source, destination):
+        raise OSError("cross-device link")
+
+    monkeypatch.setattr(cli.os, "link", no_links)
+    monkeypatch.setattr(cli, "COPY_LIMIT_BYTES", 1000)
+    # Each trial is under the limit; together they are over it.
+    with pytest.raises(StartError, match="private copy"):
+        resolve_jobs_dir(job)
+
+
+def test_an_unreadable_sub_folder_is_skipped(tmp_path: Path):
+    jobs = tmp_path / "jobs"
+    _job(jobs / "job-a")
+    locked = jobs / "locked"
+    locked.mkdir()
+    locked.chmod(0)
+    try:
+        jobs_dir, page = resolve_jobs_dir(jobs)
+        assert jobs_dir == jobs.resolve() and page == "/"
+    finally:
+        locked.chmod(0o700)

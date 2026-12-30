@@ -8,7 +8,7 @@
  *   fileAtStep      a file's content after a step, when it is known
  *   alignTrials     where two trials of the same task diverge
  *   searchTrial     where a string occurs
- *   notes           reviewer notes on steps: the file format, validation, merging
+ *   notes           reviewer notes on steps and a verdict per trial: the file format, validation, merging
  *   playbackDelayMs how long to show a step when a trial is played back
  *   failureSignature / groupFailures   triage of a whole job by cause
  */
@@ -20,7 +20,7 @@ export { ReadError } from './errors';
 export { readTrajectory } from './read';
 export type { ReadHints } from './read-v1';
 
-export { BENIGN_COMMANDS, TOOLS_NOT_RECOGNISED_NOTE, UNAVAILABLE_NOTE, indexFailures, isBenignNonZero } from './failures';
+export { BENIGN_COMMANDS, PROBE_COMMANDS, TOOLS_NOT_RECOGNISED_NOTE, UNAVAILABLE_NOTE, indexFailures, isBenignNonZero } from './failures';
 export type { FailureIndex, IndexFailuresOptions, Mark, MarkKind, TrialResultLike } from './failures';
 
 export { buildStrip, verdictOf, verifierExcerpt } from './strip';
@@ -38,13 +38,31 @@ export type { SearchHit, SearchOptions } from './search';
 export { listStatusRules, statusRuleLabel } from './agents/index';
 export type { StatusRule } from './agents/index';
 
-export { firstCommandWord, inferShellFileOps, mainCommandWord } from './shell';
+export { firstCommandWord, inferShellFileOps, mainCommandWord, statusCommandWord } from './shell';
 
 export { artifactPathFor, parseArtifactManifest } from './artifacts';
 export type { ArtifactManifestEntry } from './artifacts';
 
-export { NOTES_FILE_NAME, NOTES_FORMAT, NOTES_LIMIT, NOTE_LABELS, NOTE_TEXT_LIMIT, buildNotesFile, mergeNotes, notesByStep, notesTarget, parseNotesFile, sameNote, validateNotesFile } from './notes';
-export type { NoteLabel, NotesFile, NotesFileResult, NotesMerge, ReviewNote } from './notes';
+export {
+  NOTES_FILE_NAME,
+  NOTES_FORMAT,
+  NOTES_LIMIT,
+  NOTE_LABELS,
+  NOTE_TEXT_LIMIT,
+  VERDICT_TEXT_LIMIT,
+  VERDICT_VALUES,
+  buildNotesFile,
+  mergeNotes,
+  mergeNotesFiles,
+  mergeVerdicts,
+  notesByStep,
+  notesTarget,
+  parseNotesFile,
+  sameNote,
+  sameVerdict,
+  validateNotesFile,
+} from './notes';
+export type { NoteLabel, NotesFile, NotesFileMerge, NotesFileResult, NotesMerge, ReviewNote, ReviewVerdict, VerdictMerge, VerdictValue } from './notes';
 
 export { PLAYBACK_COMPRESSION, PLAYBACK_MAX_MS, PLAYBACK_MIN_MS, PLAYBACK_SPEEDS, PLAYBACK_UNKNOWN_MS, playbackDelayMs } from './playback';
 export type { PlaybackSpeed } from './playback';
@@ -83,3 +101,6 @@ export type {
 
 export { DEFAULT_COHORT_LIMIT, DEFAULT_COHORT_SHARE, compareAgainst } from './cohort';
 export type { CohortComparison, CohortMember, CohortOptions } from './cohort';
+
+export { resultFromHarbor, verifierDigest } from './inputs';
+export type { HarborResultParts } from './inputs';

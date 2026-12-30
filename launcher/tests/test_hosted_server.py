@@ -1313,3 +1313,24 @@ def test_unknown_api_routes_and_methods_are_refused_plainly(site: Site):
     assert client.get("/api/shares/" + "x" * 500).status_code == 404
     status, _, _ = raw_request(site.app, "/api/shares/../../etc/passwd", headers={"Authorization": f"Bearer {key}"})
     assert status == 404
+
+
+def test_a_share_tells_the_app_it_keeps_no_notes(site):
+    key = site.user("alice")
+    share = site.upload(key, visibility="unlisted")
+    anyone = site.client()
+    info = anyone.get(f"/s/{share['id']}/review-api/info")
+    assert info.status_code == 200
+    assert info.headers["content-type"].startswith("application/json")
+    assert info.json() == {"notesStore": False, "notesDir": None}
+    assert anyone.get(f"/s/{share['id']}/review-api/notes").status_code == 404
+    # Nothing can be saved through a share.
+    saved = anyone.put(
+        f"/s/{share['id']}/review-api/notes/job-a/trial-1",
+        content="{}",
+        headers={"x-requested-with": "trajectory-review", "content-type": "application/json"},
+    )
+    assert saved.status_code in (403, 404, 405)
+    # A private share answers "not found" here too, to anyone but its owner.
+    private = site.upload(key, visibility="private")
+    assert anyone.get(f"/s/{private['id']}/review-api/info").status_code == 404

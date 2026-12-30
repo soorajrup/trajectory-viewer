@@ -56,6 +56,9 @@ _REFUSED_ROUTES = re.compile(
     # that serves a file as a running page is refused; the file's source is
     # still readable as text.
     r"|/api/jobs/[^/]+/trials/[^/]+/preview/.*"
+    # Harbor's server framework publishes a description of every route and a
+    # page to try them from, which also loads scripts from the internet.
+    r"|/docs(?:/.*)?|/redoc(?:/.*)?|/openapi\.json"
     r")/?",
     # DOTALL and a whole-string match (below): a path with a line break in it
     # is still the route it would be without one, and is refused the same.

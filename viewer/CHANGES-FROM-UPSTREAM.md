@@ -6,15 +6,18 @@ Kept short on purpose: every line here is a place a merge from upstream can conf
 
 - `app/review/flags.ts`: product name placeholder and the read-only switch.
 - `app/review/use-review.ts`: loads a trial into the analysis library.
-- `app/review/use-review-view.ts`: marks, jumps, collapsing, search and play back state.
-- `app/review/review-panel.tsx`: the strip, failure controls, search box, play back controls, minimap, step marks.
-- `app/review/use-notes.ts`, `app/review/notes.tsx`: notes on steps (kept in the browser; export, import, a trial folder's `review-notes.json`).
-- `app/review/triage.tsx`: a job's unsuccessful trials grouped by cause (route `/jobs/:jobName/triage`).
-- `app/review/queue.ts`: the queue that limits how many trials are read at once.
+- `app/review/use-review-view.ts`: marks, flags, jumps, collapsing, search and play back state; step links and the step named in the address.
+- `app/review/review-panel.tsx`: the strip, failure controls, the Flags row, search box, play back controls, minimap, step marks, "Copy link".
+- `app/review/integrity.tsx`: flags as shown on a trial, on its steps and in lists, and the "What do these mean?" help.
+- `app/review/notes-store.ts`, `app/review/notes-session.ts`, `app/review/use-notes.ts`, `app/review/notes.tsx`: notes on steps and the verdict on a trial; saved in the tool's notes folder (`/review-api/`), or in the browser where there is none; export, import, a trial folder's `review-notes.json`.
+- `app/review/review-bar.tsx`: the bar at the bottom of a trial page: the verdict, whether it is saved, and the place in the review queue.
+- `app/review/trial-reader.ts`: the one reader of whole trials in the background (a few at a time, kept for the session, stopped when the page is left), used by every list.
+- `app/review/failure-cell.tsx`: the Failures and Flags columns of the trial list.
+- `app/review/use-queue.ts`, `app/review/review-queue.tsx`: the review queue (routes `/jobs/:jobName/review` and `/review`): a query over every trial, progress, "Next unreviewed", export of verdicts.
+- `app/review/triage.tsx`: a job's unsuccessful trials grouped by cause, and the flags across the job (route `/jobs/:jobName/triage`).
 - `app/review/events.ts`: the `review:did` event sent when a review action is carried out.
 - `app/review/files-tab.tsx`: the "Files changed" tab.
-- `app/review/failure-cell.tsx`: the Failures column of the trial list.
-- `app/review/compare-trials.tsx`: the comparison screen (route `/compare-trials`).
+- `app/review/compare-trials.tsx`, `app/review/cohort.tsx`: the comparison screen (route `/compare-trials`), and one trial against the passing trials of its task.
 - `NOTICE`, `UPSTREAM`, `LICENSE`, this file.
 
 ## Upstream files changed
@@ -26,10 +29,10 @@ Kept short on purpose: every line here is a place a merge from upstream can conf
 | `app/root.tsx` | The `.ico` link removed. |
 | `app/components/navbar.tsx` | Name placeholder instead of "HARBOR"; sign-in button hidden. |
 | `app/routes/rollouts.tsx`, `app/routes/run.tsx` | Page titles no longer say Harbor. |
-| `app/routes/job.tsx`, `app/routes/home.tsx` | Delete button hidden; sign-in status not requested; model analysis off. `job.tsx` also has a "Triage failures" link in its header. |
-| `app/components/rollout-columns.tsx` | A Failures column after Reward. |
-| `app/routes/trial.tsx` | A "Files changed" tab; the review panel above the steps; a mark slot and a `data-review-step` attribute on each step; collapsed runs; model analysis off. |
-| `app/routes.ts` | Two added routes, `/compare-trials` and `/jobs/:jobName/triage`. |
+| `app/routes/job.tsx`, `app/routes/home.tsx` | Delete button hidden; sign-in status not requested; model analysis off. `job.tsx` also has two links in its header, "Triage failures" and "Review queue". |
+| `app/components/rollout-columns.tsx` | A Failures column and a Flags column after Reward. |
+| `app/routes/trial.tsx` | A "Files changed" tab; the review panel above the steps; a mark slot and a `data-review-step` attribute on each step; collapsed runs; the review bar (verdict, place in the queue) after the page's content; model analysis off. |
+| `app/routes.ts` | Four added routes: `/compare-trials`, `/jobs/:jobName/triage`, `/jobs/:jobName/review` and `/review`. |
 | `app/lib/api.ts` | `API_BASE` reads `window.__REVIEW_API_BASE__` first, so a share server can serve the app under `/s/<id>/`. |
 | `tsconfig.json` | Path alias `@review/analysis`. |
 | `package.json`, `package-lock.json` | Added `@fontsource-variable/inter`. The lock file was regenerated with npm because upstream's is kept for Bun. |

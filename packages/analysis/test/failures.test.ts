@@ -84,7 +84,7 @@ describe('indexFailures: benign non-zero', () => {
       sh('[ -f x ]', 1),
       sh('cmp a b', 1),
       sh('grep foo x', 2), // exit 2 is a real grep error
-      sh('cd /app && grep foo x', 1), // the first word is cd
+      sh('cd /app && ls nothing', 1), // cd is setup; the command is ls
       sh('ls nothing', 1),
       sh('grep foo x', 0),
     ]);
@@ -105,6 +105,33 @@ describe('indexFailures: benign non-zero', () => {
     expect(index.failureCount).toBe(3);
     expect(index.firstFailedStepId).toBe(8);
     expect(index.lastFailedStepId).toBe(10);
+  });
+
+  it('reads the command the exit status comes from, not the first word of the line', () => {
+    const benign = (command: string, exit = 1): boolean => {
+      const action = codexTrial([sh(command, exit)]).steps[1]?.actions[0];
+      return action ? isBenignNonZero(action) : false;
+    };
+    // Shell setup before the command is skipped.
+    expect(benign('cd /app && grep -rn "TODO" src')).toBe(true);
+    expect(benign('cd /app; export LC_ALL=C; diff a b')).toBe(true);
+    expect(benign('sudo grep -q root /etc/passwd')).toBe(true);
+    expect(benign('sudo -n /usr/bin/grep -q root /etc/passwd')).toBe(true);
+    expect(benign('VAR=1 diff a b')).toBe(true);
+    expect(benign("bash -lc 'cd /app && grep foo x'")).toBe(true);
+    // A pipeline exits with the status of its last part.
+    expect(benign('cat build.log | grep ERROR')).toBe(true);
+    expect(benign('cd /app && ps aux | grep -v grep | grep server')).toBe(true);
+    expect(benign('grep foo x | wc -l')).toBe(false);
+    expect(benign('grep foo x | sort | head -3')).toBe(false);
+    // Still a failure: another exit status, another command, or a name that cannot be read.
+    expect(benign('cd /app && grep foo x', 2)).toBe(false);
+    expect(benign('cd /app && pytest -q')).toBe(false);
+    expect(benign('cd /app || grep foo x')).toBe(false);
+    expect(benign('$TOOL foo x')).toBe(false);
+    const index = indexFailures(codexTrial([sh('cd /app && grep foo x', 1), sh('cat log | grep ERROR', 1), sh('grep foo x | wc -l', 1)]));
+    expect(index.marks.map((m) => m.kind)).toEqual(['benign-nonzero', 'benign-nonzero', 'failed-command']);
+    expect(index.failureCount).toBe(1);
   });
 
   it('counts benign non-zero exits when asked to', () => {
@@ -223,5 +250,28 @@ describe('indexFailures: unavailable', () => {
   it('marks a patch tool that reports a non-zero status as an error, not as a failed command', () => {
     const trial = codexTrial([sh('ls', 0), patch('*** Begin Patch\n*** Delete File: gone.txt\n*** End Patch', 1)]);
     expect(indexFailures(trial).marks.map((m) => m.kind)).toEqual(['error']);
+  });
+});
+
+describe('indexFailures: probes for a program are not failures', () => {
+  it('treats which, type and command -v exiting 1 as benign, and counts command without -v', () => {
+    const trial = codexTrial([
+      sh('which python', 1),
+      sh('type ruby', 1),
+      sh('command -v node', 1),
+      sh('cd /app && command -V perl', 1),
+      sh('command make test', 1),
+      sh('which python', 2),
+    ]);
+    const index = indexFailures(trial);
+    expect(index.marks.map((m) => m.kind)).toEqual([
+      'benign-nonzero',
+      'benign-nonzero',
+      'benign-nonzero',
+      'benign-nonzero',
+      'failed-command',
+      'failed-command',
+    ]);
+    expect(index.failureCount).toBe(2);
   });
 });

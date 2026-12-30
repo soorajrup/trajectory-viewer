@@ -140,6 +140,9 @@ def test_routes_that_reach_the_network_or_run_trial_pages_are_refused(harbor_cli
         "/api/jobs/job-a/summarize",
         "/api/jobs/job-a/trials/trial-1/summarize",
         "/api/jobs/job-a/trials/trial-1/preview/agent/page.html",
+        "/docs",
+        "/redoc",
+        "/openapi.json",
     ):
         assert client.get(path).status_code == 403, path
 

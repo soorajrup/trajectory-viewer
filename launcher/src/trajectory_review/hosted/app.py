@@ -22,6 +22,7 @@ that does not exist.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import os
@@ -319,6 +320,7 @@ class ShareServer:
         self.apps = ShareApps(cache_size, app_factory)
         self._uploading: set[int] = set()
         self.max_reads = max_reads
+        self.read_wait_seconds = 10.0
         self._reading = 0
         self._template: tuple[float, str] | None = None
         self.site = self._build_site()
@@ -873,6 +875,14 @@ class ShareServer:
             return
 
         rest = "/" + tail
+        if rest == "/review-api" or rest.startswith("/review-api/"):
+            # A share keeps no notes: the web app then keeps them in the browser.
+            # Answered as JSON so the app is told, instead of being handed a page.
+            if rest.rstrip("/") == "/review-api/info":
+                await answer(200, b'{"notesStore":false,"notesDir":null}', b"application/json")
+            else:
+                await answer(404, b'{"error":"A share keeps no notes."}', b"application/json")
+            return
         if rest != "/api" and not rest.startswith("/api/"):
             page = render_index(self._index_template(), share)
             policy = safety.content_policy(safety.script_hashes(page))
@@ -906,11 +916,17 @@ class ShareServer:
             "raw_path": raw_path[len(prefix) :] if raw_path.startswith(prefix + b"/") else quote(rest).encode("ascii"),
             "root_path": "",
         }
-        if self._reading >= self.max_reads:
-            # Harbor reads some files whole into memory; a bound on how many
-            # such requests run at once is a bound on what a burst can cost.
-            await answer(503, b"Busy. Try again shortly.\n", text)
-            return
+        # Harbor reads some files whole into memory; a bound on how many such
+        # requests run at once is a bound on what a burst can cost. A request
+        # past the bound waits its turn for a few seconds (one page load asks
+        # for many things at once) and is refused only if none comes free.
+        waited = 0.0
+        while self._reading >= self.max_reads:
+            if waited >= self.read_wait_seconds:
+                await answer(503, b"Busy. Try again shortly.\n", text)
+                return
+            await asyncio.sleep(0.05)
+            waited += 0.05
         self._reading += 1
         mounted = None
         try:

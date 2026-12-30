@@ -144,3 +144,23 @@ def test_without_a_notes_folder_nothing_can_be_saved(tmp_path: Path):
 def test_info_names_the_notes_folder(env):
     client, _, notes = env
     assert client.get("/review-api/info").json() == {"notesStore": True, "notesDir": str(notes)}
+
+
+def test_a_notes_folder_that_cannot_be_written_says_which_and_why(tmp_path: Path):
+    jobs = _jobs(tmp_path)
+    blocked = tmp_path / "blocked"
+    blocked.write_text("a file where the notes folder should be")
+    app = build_app(jobs, port=PORT, token=TOKEN, static_dir=tmp_path / "static", notes_dir=blocked / "notes")
+    client = TestClient(app, base_url=BASE, follow_redirects=False)
+    client.cookies.set(cookie_name(PORT), TOKEN)
+    response = client.put("/review-api/notes/job-a/trial-1", content=json.dumps(DOC), headers=OWN)
+    assert response.status_code == 507
+    message = response.json()["error"]
+    assert str(blocked / "notes") in message and "could not be written" in message
+
+
+def test_notes_files_are_named_by_the_whole_trial_id(env):
+    client, _, notes = env
+    trial_id = "aaaaaaaa-0000-4000-8000-000000000001"
+    client.put(f"/review-api/notes/job-a/trial-1?id={trial_id}", content=json.dumps(DOC), headers=OWN)
+    assert (notes / "job-a" / f"trial-1@{trial_id}.json").is_file()

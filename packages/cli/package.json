@@ -1,0 +1,21 @@
+{
+  "name": "@review/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Scriptable commands over the analysis library: failures, flags, files, triage, diff, search. Bundled into one file that the launcher runs with node.",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.2",
+    "vitest": "^4.1.12"
+  }
+}

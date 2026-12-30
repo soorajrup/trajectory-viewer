@@ -25,7 +25,19 @@ export type ReviewAction =
   | "playback-start"
   | "triage-open"
   /** Opened a trial from a triage group. */
-  | "triage-group-open";
+  | "triage-group-open"
+  /** Jumped to a flagged step from the Flags row of a trial. */
+  | "flag-open"
+  /** Gave or changed the verdict on a trial. */
+  | "verdict-set"
+  /** The review queue was opened. */
+  | "queue-open"
+  /** A query with at least one term produced a result in the review queue. */
+  | "query-run"
+  /** Copied the link to a step. */
+  | "step-link-copy"
+  /** The comparison against the passing trials of the task was shown. */
+  | "cohort-open";
 
 export const REVIEW_DID_EVENT = "review:did";
 

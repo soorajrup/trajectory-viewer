@@ -22,11 +22,15 @@ export interface OutcomeCall {
 }
 
 /**
- * A trial is unsuccessful when it has an exception, or a reward that is not a
- * pass. Pass means a reward of exactly 1 (a number, or an object whose only
- * key is `reward`). A trial with no exception and no single reward to judge
- * (none at all, or several named rewards) gets no verdict; it is not counted
- * as failed.
+ * The same rule as the strip at the top of a trial (`verdictOf`), so a trial
+ * is never "no pass or fail call" on its own page and "unsuccessful" here.
+ *
+ * A trial is unsuccessful when it has an exception, or a single reward of
+ * exactly 0. It passed when its single reward is exactly 1. A single reward
+ * is a number, or an object whose only key is `reward`. Everything else gets
+ * no verdict, with the recorded values in the reason: no reward at all, a
+ * reward that is neither 0 nor 1 (0.5, say), or several named rewards. It is
+ * not counted as failed.
  */
 export function trialOutcome(result?: TrialResultLike): OutcomeCall {
   if (result?.exceptionType) return { outcome: 'unsuccessful', reason: result.exceptionType };
@@ -37,8 +41,10 @@ export function trialOutcome(result?: TrialResultLike): OutcomeCall {
   if (verdict.values === null) return { outcome: 'no-verdict', reason: 'no reward recorded' };
   const entries = Object.entries(verdict.values);
   const only = entries[0];
-  if (entries.length === 1 && only && only[0] === 'reward') return { outcome: 'unsuccessful', reason: `reward ${only[1]}` };
-  if (entries.length === 0) return { outcome: 'no-verdict', reason: 'no reward recorded' };
+  if (entries.length === 0 || !only) return { outcome: 'no-verdict', reason: 'no reward recorded' };
+  if (entries.length === 1 && only[0] === 'reward') {
+    return { outcome: 'no-verdict', reason: `reward ${only[1]}, which is neither 0 nor 1` };
+  }
   return {
     outcome: 'no-verdict',
     reason: `no single reward to judge (${entries.map(([key, value]) => `${key} ${value}`).join(', ')})`,

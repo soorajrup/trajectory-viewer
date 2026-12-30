@@ -288,8 +288,10 @@ describe('matchRow', () => {
     expect(ask('pass:false', { reward: 1 })).toBe('no-match');
     expect(ask('pass:true', { reward: 0 })).toBe('no-match');
     expect(ask('pass:false', { reward: 0 })).toBe('match');
-    expect(ask('pass:false', { reward: 0.99 })).toBe('match'); // pass is exactly 1
-    expect(ask('pass:true', { reward: 0.99 })).toBe('no-match');
+    // A reward that is neither 0 nor 1 is no verdict, as on the trial strip and the triage page.
+    expect(ask('pass:false', { reward: 0.99 })).toBe('unknown');
+    expect(ask('pass:true', { reward: 0.99 })).toBe('unknown');
+    expect(ask('pass:true', { reward: 0.5, error: 'AgentTimeoutError' })).toBe('unknown');
     expect(ask('pass:false', { reward: null, error: 'AgentTimeoutError' })).toBe('match');
     expect(ask('pass:true', { reward: null, error: 'AgentTimeoutError' })).toBe('no-match');
     // A reward of 1 with an error on record is still a pass: pass:true and pass:false never both match.
@@ -310,6 +312,25 @@ describe('matchRow', () => {
     expect(ask('flag:none', { flags: [] })).toBe('match');
     expect(ask('-flag:wrote-tests', { flags })).toBe('no-match');
     expect(ask('-flag:read-solution', { flags })).toBe('match');
+  });
+
+  it('does not decide a flag kind the trial could not be checked for', () => {
+    // Checked for everything but stuck-loop, and nothing was raised.
+    const partlyChecked = { flags: [] as string[], flagsNotChecked: ['stuck-loop'] };
+    expect(ask('flag:stuck-loop', partlyChecked)).toBe('unknown');
+    expect(ask('-flag:stuck-loop', partlyChecked)).toBe('unknown');
+    expect(ask('flag:wrote-tests', partlyChecked)).toBe('no-match');
+    expect(ask('flag:none', partlyChecked)).toBe('unknown');
+    expect(ask('flag:any', partlyChecked)).toBe('unknown');
+    // A flag that was raised is a fact whatever else could not be checked.
+    const raised = { flags: ['wrote-tests'], flagsNotChecked: ['stuck-loop'] };
+    expect(ask('flag:wrote-tests', raised)).toBe('match');
+    expect(ask('flag:any', raised)).toBe('match');
+    expect(ask('flag:none', raised)).toBe('no-match');
+    expect(ask('flag:stuck-loop', raised)).toBe('unknown');
+    // An empty or missing list of unchecked kinds changes nothing.
+    expect(ask('flag:none', { flags: [], flagsNotChecked: [] })).toBe('match');
+    expect(ask('flag:none', { flags: [], flagsNotChecked: null })).toBe('match');
   });
 
   it('matches has:notes and has:verdict', () => {
@@ -412,8 +433,9 @@ describe('runQuery', () => {
     expect(names(cheap.unknown)).toBe('b');
 
     const passed = runQuery(rows, parseQuery('pass:false'));
-    expect(names(passed.rows)).toBe('bce');
-    expect(names(passed.unknown)).toBe('d');
+    // 'e' has a reward of 0.5: neither a pass nor a fail, so it cannot be decided.
+    expect(names(passed.rows)).toBe('bc');
+    expect(names(passed.unknown)).toBe('de');
   });
 
   it('returns every row, in the order given, for an empty query', () => {
@@ -427,8 +449,8 @@ describe('runQuery', () => {
     expect(runQuery(rows, parseQuery('')).totals).toEqual({
       count: 5,
       passed: 1,
-      failedOrErrored: 3,
-      outcomeUnknown: 1,
+      failedOrErrored: 2,
+      outcomeUnknown: 2,
       meanReward: 0.5, // (1 + 0 + 0.5) / 3, over the rows that have a reward
       rewardMissing: 2,
       totalCostUsd: 0.4 + 0.1 + 0.4 + 0.2,

@@ -1,23 +1,24 @@
 // Review build: a job's unsuccessful trials grouped by cause. Ours.
 //
 // Address: /jobs/<job>/triage. Every trial of the job is read (a few at a
-// time, through the queue the trial list uses) and sorted into passed,
+// time, through the reader the trial list uses) and sorted into passed,
 // unsuccessful and no verdict; the unsuccessful ones are grouped by the most
-// specific recorded cause. While trials are still being read the page says
-// so: a partial result is never shown as the whole one.
+// specific recorded cause. Below the groups, the flags raised across the job.
+// While trials are still being read the page says so: a partial result is
+// never shown as the whole one.
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import {
+  FLAG_DESCRIPTIONS,
+  FLAG_KINDS,
   SIGNATURE_BASIS_LABEL,
   agentModelLabel,
-  failedTestsFromCtrf,
-  failureSignature,
   groupFailures,
   triageTotals,
-  trialOutcome,
-  type FailureSignature,
+  type FlagKind,
+  type FlagSeverity,
   type Tally,
   type TriageGroup,
   type TriageState,
@@ -34,90 +35,22 @@ import {
 } from "~/components/page-header";
 import { TruncatedBreadcrumbLink, TruncatedBreadcrumbPage } from "~/components/truncated-breadcrumb";
 import { Button } from "~/components/ui/button";
-import { fetchTrajectory, fetchTrial, fetchTrialFiles, fetchTrials, fetchVerifierOutput } from "~/lib/api";
 import type { TrialSummary } from "~/lib/types";
 import { getJobUrl, getTrialUrl } from "~/lib/urls";
 import { cn } from "~/lib/utils";
 
 import { did } from "./events";
 import { PRODUCT_NAME } from "./flags";
-import { queued } from "./queue";
-import { analyse, fetchV2Text, resultOf, V2_PATH } from "./use-review";
+import { FLAG_TEXT_TONE, FLAG_TONE, FlagsHelp, worstSeverity } from "./integrity";
+import { factsReader, listTrials, notFinished, triageReader, trialRef, useTrialReads, type ReadState, type TrialFacts } from "./trial-reader";
+import { STEP_PARAM } from "./use-review-view";
 
 export function meta() {
   return [{ title: `Triage · ${PRODUCT_NAME}` }];
 }
 
-/** The server gives at most 100 trials a page. */
-const PAGE_SIZE = 100;
-/** A stop for a list that never ends; far above any real job. */
-const MAX_PAGES = 500;
 /** Trials of a group shown before "Show all". */
 const SHOWN_FIRST = 6;
-
-type Read =
-  | { state: "passed" }
-  | { state: "no-verdict"; reason: string }
-  | { state: "unsuccessful"; reason: string; signature: FailureSignature };
-
-function stopIfLeft(signal: AbortSignal) {
-  if (signal.aborted) throw new DOMException("The page was left.", "AbortError");
-}
-
-/**
- * Read one trial as far as its cause needs: the result always; the verifier's
- * test results only when there is no exception; the trajectory only when the
- * tests name no failure either.
- */
-async function readTrial(jobName: string, row: TrialSummary, signal: AbortSignal): Promise<Read> {
-  stopIfLeft(signal);
-  const trial = await fetchTrial(jobName, row.name);
-  const result = resultOf(trial);
-  const call = trialOutcome(result);
-  if (call.outcome === "passed") return { state: "passed" };
-  if (call.outcome === "no-verdict") return { state: "no-verdict", reason: call.reason };
-
-  const exceptionType = result?.exceptionType ?? null;
-  if (exceptionType) return { state: "unsuccessful", reason: call.reason, signature: failureSignature({ exceptionType }) };
-
-  stopIfLeft(signal);
-  const ctrf = (await fetchVerifierOutput(jobName, row.name)).ctrf;
-  const tests = failedTestsFromCtrf(ctrf);
-  if (tests.status === "ok" && tests.failed.length > 0) {
-    return { state: "unsuccessful", reason: call.reason, signature: failureSignature({ ctrf }) };
-  }
-
-  stopIfLeft(signal);
-  const files = await fetchTrialFiles(jobName, row.name).catch(() => []);
-  const hasV2 = files.some((file) => file.path === V2_PATH);
-  // A v2.0 file that cannot be loaded falls back to the v1 file, as on the trial page.
-  const v2 = hasV2 ? await fetchV2Text(jobName, row.name).catch(() => null) : null;
-  stopIfLeft(signal);
-  const v1 = v2 ? null : await fetchTrajectory(jobName, row.name);
-  const review = analyse(v1, v2, trial.agent_info?.name ?? row.agent_name, result, undefined);
-  const signature =
-    review.status === "ready"
-      ? failureSignature({ ctrf, trial: review.model, failures: review.failures })
-      : failureSignature({
-          ctrf,
-          trajectoryProblem:
-            review.status === "error" ? `The trajectory could not be read: ${review.error}.` : "This trial has no trajectory file.",
-        });
-  return { state: "unsuccessful", reason: call.reason, signature };
-}
-
-/** Every trial of the job, page by page. */
-async function listTrials(jobName: string, signal: AbortSignal): Promise<{ rows: TrialSummary[]; total: number; cutShort: boolean }> {
-  const rows: TrialSummary[] = [];
-  let total = 0;
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const result = await fetchTrials(jobName, page, PAGE_SIZE, undefined, signal);
-    rows.push(...result.items);
-    total = result.total;
-    if (page >= result.total_pages || result.items.length === 0) return { rows, total: Math.max(total, rows.length), cutShort: false };
-  }
-  return { rows, total: Math.max(total, rows.length), cutShort: true };
-}
 
 interface FailedTrial extends TriageTrial {
   reason: string;
@@ -232,6 +165,143 @@ function GroupCard({ jobName, group, complete }: { jobName: string; group: Triag
   );
 }
 
+/**
+ * "Flags across this job": for each kind of flag, the trials that have it.
+ * A trial that could not be checked for a kind is counted apart, never as
+ * having none.
+ */
+function FlagsAcrossJob({
+  jobName,
+  rows,
+  states,
+  read,
+  total,
+}: {
+  jobName: string;
+  rows: TrialSummary[];
+  states: (ReadState<TrialFacts> | undefined)[];
+  read: number;
+  total: number;
+}) {
+  const [showAll, setShowAll] = useState<FlagKind | null>(null);
+  interface Entry {
+    trial: string;
+    task: string;
+    count: number;
+    severity: FlagSeverity;
+    stepId: number;
+  }
+  const byKind = new Map<FlagKind, { trials: Entry[]; notChecked: number }>(FLAG_KINDS.map((kind) => [kind, { trials: [], notChecked: 0 }]));
+  // Trials whose trajectory gave no flags report at all: none, unreadable, or the check itself failed.
+  let noReport = 0;
+  rows.forEach((row, index) => {
+    const state = states[index];
+    if (!state || state.status === "waiting" || state.status === "reading") return;
+    const value = state.status === "done" ? state.value : undefined;
+    const report = value?.kind === "ready" ? value.flags : undefined;
+    if (!report) {
+      noReport += 1;
+      return;
+    }
+    for (const kind of FLAG_KINDS) {
+      const entry = byKind.get(kind)!;
+      const ofKind = report.flags.filter((flag) => flag.kind === kind);
+      if (ofKind.length > 0) {
+        entry.trials.push({ trial: row.name, task: row.task_name, count: ofKind.length, severity: worstSeverity(ofKind) ?? "info", stepId: ofKind[0].stepId });
+      } else if (report.notChecked.some((item) => item.kind === kind)) {
+        entry.notChecked += 1;
+      }
+    }
+  });
+  if (total === 0) return null;
+  const complete = read === total;
+  const raised = FLAG_KINDS.filter((kind) => byKind.get(kind)!.trials.length > 0);
+  const anyNotChecked = FLAG_KINDS.some((kind) => byKind.get(kind)!.notChecked > 0) || noReport > 0;
+
+  return (
+    <section className="rounded-md border" data-review-triage-flags={complete ? "complete" : "reading"}>
+      <div className="space-y-1 border-b px-3 py-2.5 text-sm">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="font-medium">Flags across this job</span>
+          <span className="text-muted-foreground" data-review-triage-flags-progress>
+            {complete ? `from all ${plural(total, "finished trial", "finished trials")}` : `read ${read} of ${total} trials; the counts below can grow`}
+          </span>
+          <FlagsHelp className="ml-auto text-xs" />
+        </div>
+        <div className="text-xs text-muted-foreground">
+          Places to look, read from each trial's recorded commands and file actions, passed trials included. A flag is not a finding: each
+          kind is also raised by ordinary work.
+        </div>
+      </div>
+      <div className="divide-y">
+        {raised.length === 0 && (
+          <div className="px-3 py-3 text-sm text-muted-foreground" data-review-triage-flags-none>
+            {!complete ? "No flags yet." : anyNotChecked ? "No flags in the trials that could be checked." : "No flags in this job."}
+          </div>
+        )}
+        {raised.map((kind) => {
+          const entry = byKind.get(kind)!;
+          const severity = (["high", "medium", "info"] as const).find((level) => entry.trials.some((trial) => trial.severity === level)) ?? "info";
+          const shown = showAll === kind ? entry.trials : entry.trials.slice(0, SHOWN_FIRST);
+          return (
+            <div key={kind} className="space-y-1.5 px-3 py-2.5" data-review-triage-flag={kind} data-review-triage-flag-trials={entry.trials.length}>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+                <span className={cn("rounded border px-1.5 text-xs", FLAG_TONE[severity])}>
+                  <span aria-hidden="true" className="mr-1">⚑</span>
+                  {FLAG_DESCRIPTIONS[kind].title}
+                </span>
+                <span className="font-mono" title={complete ? undefined : "Trials are still being read; this count can grow."}>
+                  {complete ? "" : "at least "}
+                  {plural(entry.trials.length, "trial", "trials")}
+                </span>
+                {entry.notChecked > 0 && (
+                  <span className="text-xs text-warning" data-review-triage-flag-not-checked={entry.notChecked}>
+                    {plural(entry.notChecked, "trial", "trials")} could not be checked for this
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {shown.map((trial) => (
+                  <Link
+                    key={trial.trial}
+                    to={`${getTrialUrl(jobName, trial.trial)}?${STEP_PARAM}=${trial.stepId}`}
+                    className="rounded-md border px-2 py-1 text-sm hover:bg-muted"
+                    title={`${trial.task}: opens at step ${trial.stepId}, the first step with this flag`}
+                    data-review-triage-flag-trial={trial.trial}
+                  >
+                    <span className="font-mono">{trial.trial}</span>
+                    <span className={cn("ml-1.5 font-mono text-xs", FLAG_TEXT_TONE[trial.severity])}>×{trial.count}</span>
+                  </Link>
+                ))}
+                {entry.trials.length > SHOWN_FIRST && (
+                  <button type="button" className="px-1 text-sm underline underline-offset-2" onClick={() => setShowAll(showAll === kind ? null : kind)}>
+                    {showAll === kind ? `Show the first ${SHOWN_FIRST}` : `Show all ${entry.trials.length}`}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {(anyNotChecked || raised.length > 0) && (
+        <div className="space-y-0.5 border-t px-3 py-2 text-xs text-muted-foreground" data-review-triage-flags-not-checked>
+          {noReport > 0 && (
+            <div className="text-warning">
+              {plural(noReport, "trial", "trials")} could not be checked at all (no trajectory, or one that could not be read).
+            </div>
+          )}
+          {FLAG_KINDS.filter((kind) => byKind.get(kind)!.trials.length === 0 && byKind.get(kind)!.notChecked > 0).map((kind) => (
+            <div key={kind} className="text-warning">
+              {FLAG_DESCRIPTIONS[kind].title}: none found, and {plural(byKind.get(kind)!.notChecked, "trial", "trials")} could not be checked for it.
+            </div>
+          ))}
+          {!anyNotChecked && complete && <div>Every finished trial could be checked for every kind.</div>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function Triage() {
   const { jobName = "" } = useParams();
 
@@ -245,25 +315,21 @@ export default function Triage() {
     enabled: !!jobName,
   });
   const rows = useMemo(() => list.data?.rows ?? [], [list.data]);
+  const refs = useMemo(() => rows.map((row) => trialRef(jobName, row)), [rows, jobName]);
 
-  // One read per trial, kept for the session; the finish time is part of the
-  // key, so a later attempt of the same trial is read again.
-  const reads = useQueries({
-    queries: rows.map((row) => ({
-      queryKey: ["review-triage-trial", jobName, row.name, row.finished_at],
-      queryFn: ({ signal }: { signal: AbortSignal }) => queued(() => readTrial(jobName, row, signal)),
-      enabled: row.finished_at !== null,
-      staleTime: Infinity,
-      gcTime: Infinity,
-      retry: false,
-    })),
-  });
+  // One read per trial through the shared reader, kept for the session; the
+  // finish time is part of the key, so a later attempt of the same trial is
+  // read again. Leaving the page stops what has not been read yet.
+  const reads = useTrialReads(triageReader, refs, notFinished);
+  // The flags need every trial's trajectory, passed ones included. Asked for
+  // after the causes, so the groups above fill in first.
+  const facts = useTrialReads(factsReader, refs, notFinished);
 
   const states: TriageState[] = rows.map((row, index) => {
     if (row.finished_at === null) return "no-verdict";
-    const read = reads[index];
-    if (read?.data) return read.data.state;
-    return read?.isError ? "unreadable" : "pending";
+    const read = reads.states[index];
+    if (read?.status === "done" && read.value) return read.value.state;
+    return read?.status === "failed" ? "unreadable" : "pending";
   });
   const totals = triageTotals(states);
 
@@ -271,24 +337,21 @@ export default function Triage() {
   const noVerdict: { row: TrialSummary; reason: string }[] = [];
   const unreadable: { row: TrialSummary; reason: string; retry: () => void }[] = [];
   rows.forEach((row, index) => {
-    const read = reads[index];
+    const read = reads.states[index];
+    const value = read?.status === "done" ? read.value : undefined;
     if (row.finished_at === null) noVerdict.push({ row, reason: "not finished" });
-    else if (read?.data?.state === "unsuccessful") {
+    else if (value?.state === "unsuccessful") {
       failed.push({
         name: row.name,
         task: row.task_name,
         agent: row.agent_name,
         model: row.model_name,
-        signature: read.data.signature,
-        reason: read.data.reason,
+        signature: value.signature,
+        reason: value.reason,
       });
-    } else if (read?.data?.state === "no-verdict") noVerdict.push({ row, reason: read.data.reason });
-    else if (read?.isError) {
-      unreadable.push({
-        row,
-        reason: read.error instanceof Error ? read.error.message : String(read.error),
-        retry: () => void read.refetch(),
-      });
+    } else if (value?.state === "no-verdict") noVerdict.push({ row, reason: value.reason });
+    else if (read?.status === "failed") {
+      unreadable.push({ row, reason: read.error ?? "could not be read", retry: () => reads.retry(refs[index]) });
     }
   });
   const groups = groupFailures(failed);
@@ -342,9 +405,10 @@ export default function Triage() {
             </div>
           )}
           <div className="mt-2 text-xs text-muted-foreground">
-            Passed means a reward of exactly 1. A trial is unsuccessful when it has an exception or a reward that is not 1; one with
-            neither is given no verdict and is not counted as failed. Each unsuccessful trial is grouped by the most specific cause on
-            record: its exception type, else the verifier tests that failed, else the last command that failed.
+            Passed means a single reward of exactly 1. A trial is unsuccessful when it has an exception or a single reward of exactly
+            0. Any other trial (no reward, a reward between 0 and 1, several named rewards) is given no verdict, as on its own page,
+            and is not counted as failed. Each unsuccessful trial is grouped by the most specific cause on record: its exception
+            type, else the verifier tests that failed, else the last command that failed.
           </div>
         </div>
 
@@ -411,6 +475,8 @@ export default function Triage() {
             </div>
           </section>
         )}
+
+        <FlagsAcrossJob jobName={jobName} rows={rows} states={facts.states} read={facts.read} total={facts.total} />
       </div>
     );
   }

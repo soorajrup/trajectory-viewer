@@ -1,6 +1,7 @@
 import { rolloutPollInterval } from "~/lib/server-controls";
 import { REVIEW_ONLY } from "~/review/flags";
 import { FilesTab } from "~/review/files-tab";
+import { TrialReviewBar } from "~/review/review-bar";
 import { CollapsedRun, ReviewPanel, StepMarks } from "~/review/review-panel";
 import { useTrialReview } from "~/review/use-review";
 import { useReviewView, type ReviewView } from "~/review/use-review-view";
@@ -3928,6 +3929,8 @@ export default function Trial() {
           recording={recording ?? null}
         />
       ) : null}
+      {/* Review build: the reviewer's verdict and, when the trial was opened from the review queue, its place there. */}
+      {trial && <TrialReviewBar jobName={jobName!} trialName={trialName!} trialId={trial.id ?? null} />}
     </PageShell>
   );
 }

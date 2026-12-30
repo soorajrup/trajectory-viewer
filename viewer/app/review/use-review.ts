@@ -5,11 +5,15 @@ import { useMemo } from "react";
 import {
   buildStrip,
   indexFailures,
+  integrityFlags,
   readTrajectory,
   type FailureIndex,
+  type IntegrityReport,
   type Strip,
   type TrialModel,
   type TrialResultLike,
+  resultFromHarbor,
+  verifierDigest,
 } from "@review/analysis";
 
 import {
@@ -49,57 +53,23 @@ export interface TrialReview {
   readFrom?: "ATIF v2.0 file" | "ATIF v1 file";
   /** Set when the trial has a v2.0 file that could not be used, so the v1 file was read instead. */
   v2Problem?: string;
+  /** Places a reviewer may want to look (see the library's integrity rules). Left out when they could not be worked out. */
+  flags?: IntegrityReport;
+  /** Why `flags` is missing, when the trajectory itself was read. */
+  flagsProblem?: string;
   /** Which trial this is, when it was loaded for a page (notes are kept per job and trial). */
-  target?: { jobName: string; trialName: string; step: string | null };
+  target?: { jobName: string; trialName: string; step: string | null; trialId: string | null };
 }
 
-/** The parts of Harbor's trial result the analysis uses. */
+/** The parts of Harbor's trial result the analysis uses. Read by the library, so the app and the command line agree. */
 export function resultOf(
   trial: Pick<TrialResult, "verifier_result" | "exception_info"> | null | undefined,
 ): TrialResultLike | undefined {
-  if (!trial) return undefined;
-  const rewards = trial.verifier_result?.rewards ?? null;
-  return {
-    reward: rewards as TrialResultLike["reward"],
-    exceptionType: trial.exception_info?.exception_type ?? null,
-    exceptionMessage: trial.exception_info?.exception_message ?? null,
-    verifierRan: trial.verifier_result != null,
-  };
+  return resultFromHarbor(trial);
 }
 
-/**
- * The verifier's verdict in a few lines, for the strip.
- *
- * Real verifier logs open with setup noise (package installs), so the first
- * lines say nothing. When the verifier wrote structured test results (CTRF),
- * the failed tests are listed from those; otherwise the last lines of the log
- * are used, which is where test runners print their summary.
- */
-export function verifierDigest(
-  output: { stdout: string | null; ctrf: string | null } | null | undefined,
-): string | undefined {
-  if (!output) return undefined;
-  if (output.ctrf) {
-    try {
-      const results = JSON.parse(output.ctrf)?.results;
-      const summary = results?.summary;
-      const tests: { name?: string; status?: string; message?: string }[] = results?.tests ?? [];
-      if (summary && typeof summary.tests === "number") {
-        const failed = tests.filter((test) => test.status === "failed");
-        const lines = [`Verifier tests: ${summary.failed ?? failed.length} failed, ${summary.passed ?? 0} passed of ${summary.tests}`];
-        for (const test of failed.slice(0, 4)) {
-          const message = (test.message ?? "").split("\n").find((line) => line.trim()) ?? "";
-          lines.push(`FAILED ${test.name ?? "(unnamed test)"}${message ? ` - ${message.trim().slice(0, 160)}` : ""}`);
-        }
-        return lines.join("\n");
-      }
-    } catch {
-      // Fall through to the log tail.
-    }
-  }
-  const tail = (output.stdout ?? "").split("\n").filter((line) => line.trim());
-  return tail.length ? tail.slice(-5).join("\n") : undefined;
-}
+// The verifier's verdict in a few lines, for the strip: also the library's.
+export { verifierDigest };
 
 /** Read a trajectory with the analysis library; a v2.0 file wins when the trial has one. */
 export function analyse(
@@ -124,7 +94,14 @@ export function analyse(
     }
     const failures = indexFailures(model, result);
     const strip = buildStrip(model, failures, result, verifierOutput);
-    return { status: "ready", model, failures, strip, readFrom };
+    const review: TrialReview = { status: "ready", model, failures, strip, readFrom };
+    // The flags are an extra: if they cannot be worked out the rest of the review still stands, and says so.
+    try {
+      review.flags = integrityFlags(model);
+    } catch (cause) {
+      review.flagsProblem = cause instanceof Error ? cause.message : String(cause);
+    }
+    return review;
   } catch (cause) {
     const line = (cause as { line?: number } | null)?.line;
     const message = cause instanceof Error ? cause.message : String(cause);
@@ -187,7 +164,7 @@ export function useTrialReview(args: {
   return useMemo<TrialReview>(() => {
     if (!enabled) return { status: "none" };
     if (waiting) return { status: "loading" };
-    const target = { jobName, trialName, step };
+    const target = { jobName, trialName, step, trialId: trial?.id ?? null };
     const review = { ...analyse(trajectory, hasV2 ? v2.data : null, agentName, resultOf(trial), verifierText), target };
     if (hasV2 && v2.isError && review.status === "ready") {
       return { ...review, v2Problem: v2.error instanceof Error ? v2.error.message : String(v2.error) };

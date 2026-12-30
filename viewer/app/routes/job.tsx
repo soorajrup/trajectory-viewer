@@ -378,6 +378,10 @@ export default function Job() {
               <Button asChild size="sm" variant="secondary">
                 <Link to="triage" data-review-triage-link>Triage failures</Link>
               </Button>
+              {/* Review build: every trial of the job as a queue to give verdicts in. */}
+              <Button asChild size="sm" variant="secondary">
+                <Link to="review" data-review-queue-link>Review queue</Link>
+              </Button>
               {runStatus?.running && (
                 <Button
                   size="sm"

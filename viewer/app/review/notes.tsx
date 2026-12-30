@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover
 import { Textarea } from "~/components/ui/textarea";
 import { cn } from "~/lib/utils";
 
+import { notesHomeText } from "./notes-store";
 import type { NotesState, ShownNote } from "./use-notes";
 import type { ReviewView } from "./use-review-view";
 
@@ -329,7 +330,7 @@ export function NotesMenu({ view }: { view: ReviewView }) {
           {notes.sharedNote && <div className="rounded-md border border-warning/30 bg-warning/10 px-2 py-1.5">{notes.sharedNote}</div>}
 
           <label className="flex items-center gap-2 text-muted-foreground">
-            <span className="shrink-0">Your name on new notes</span>
+            <span className="shrink-0">Your name on new notes and verdicts</span>
             <Input
               value={notes.author}
               onChange={(event) => notes.setAuthor(event.target.value)}
@@ -340,9 +341,11 @@ export function NotesMenu({ view }: { view: ReviewView }) {
           </label>
 
           <div className="text-xs text-muted-foreground">
-            Your notes are kept in this browser only, for this address. Export them to keep or pass them on. A file named{" "}
-            <span className="font-mono">{NOTES_FILE_NAME}</span> in the trial folder is shown to everyone who opens the trial; Import adds a
-            file's notes to yours and never replaces one.
+            {notes.home?.kind === "store"
+              ? "Your notes and verdict are saved on this computer, outside the trial folder, and are there the next time the tool starts. Export them to pass them on."
+              : "Your notes and verdict are kept in this browser only, for this address. Export them to keep or pass them on."}{" "}
+            A file named <span className="font-mono">{NOTES_FILE_NAME}</span> in the trial folder is shown to everyone who opens the trial;
+            Import adds a file's notes to yours and never replaces one.
           </div>
         </PopoverContent>
       </Popover>
@@ -357,5 +360,37 @@ export function NotesMenu({ view }: { view: ReviewView }) {
         </>
       )}
     </span>
+  );
+}
+
+/**
+ * Whether the notes and the verdict are saved, and where they are kept. A
+ * save that did not go through is said in so many words, with a way to try
+ * again; what was not saved stays on the page meanwhile.
+ */
+export function SaveLine({ notes, className }: { notes: NotesState; className?: string }) {
+  const { save } = notes;
+  const where = notesHomeText(notes.home);
+  if (save.status === "failed" || save.status === "blocked") {
+    return (
+      <div
+        role="alert"
+        className={cn("flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1 text-sm", className)}
+        data-review-notes-save={save.status}
+      >
+        <span>
+          <span className="font-medium">Not saved:</span> {save.reason.replace(/[.\s]+$/, "")}.
+          {save.status === "failed" ? " Your changes are still on this page." : " Nothing you add is saved until this is sorted out."}
+        </span>
+        <button type="button" className="shrink-0 underline underline-offset-2" onClick={notes.retrySave} data-review-notes-retry>
+          Retry
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className={cn("truncate text-xs text-muted-foreground", className)} title={where} data-review-notes-save={save.status} data-review-notes-home={notes.home?.kind}>
+      {save.status === "saving" ? "Saving…" : where}
+    </div>
   );
 }

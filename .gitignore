@@ -9,6 +9,7 @@ dist/
 .DS_Store
 .gstack/
 launcher/src/trajectory_review/static/
+launcher/src/trajectory_review/analysis_cli.mjs
 samples/
 # Planning notes are kept outside this repository; never publish them from here.
 /docs/designs/

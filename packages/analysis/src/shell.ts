@@ -463,6 +463,42 @@ export function mainCommandWord(command: string): string | undefined {
   return basename(fallback.text) || fallback.text;
 }
 
+/**
+ * The program whose exit status a command line most likely reports: the main
+ * command (see `mainCommandWord`), or, when that command is the start of a
+ * pipeline, the last command of the pipeline, because a pipeline exits with
+ * the status of its last part. `cd /app && cat log | grep -c ERROR` gives
+ * `grep`.
+ *
+ * Limits, on purpose: commands after the pipeline (`grep x f && make`) are not
+ * looked at, a shell running with `pipefail` reports an earlier part, and a
+ * setup command that itself fails (`cd /missing && grep x f`) reports its own
+ * status. The text alone cannot tell these apart.
+ */
+export function statusCommandWord(command: string): string | undefined {
+  const parsed = parseShell(unwrapShell(command));
+  let main = -1;
+  let fallback = -1;
+  for (let k = 0; k < parsed.length; k++) {
+    const simple = parsed[k] as SimpleCommand;
+    if (k > 0 && !['&&', ';', '\n'].includes(simple.separatorBefore)) break;
+    const word = commandWords(simple)[0];
+    if (!word) continue;
+    if (fallback < 0) fallback = k;
+    if (word.dynamic) return undefined;
+    if (!SETUP_WORDS.has(word.text)) {
+      main = k;
+      break;
+    }
+  }
+  let at = main >= 0 ? main : fallback;
+  if (at < 0) return undefined;
+  while (at + 1 < parsed.length && (parsed[at + 1] as SimpleCommand).separatorBefore === '|') at += 1;
+  const word = commandWords(parsed[at] as SimpleCommand)[0];
+  if (!word || word.dynamic) return undefined;
+  return basename(word.text) || word.text;
+}
+
 /** A shell command given as an argv array, as one command string. */
 export function joinArgv(argv: readonly string[]): string {
   const first = argv[0];

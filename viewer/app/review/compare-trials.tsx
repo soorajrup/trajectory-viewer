@@ -1,7 +1,8 @@
 // Review build: two trials of one task, lined up action by action. Ours.
 //
 // Address: /compare-trials?a=<job>/<trial>&b=<job>/<trial>. With only `a`, the
-// page lists other trials of the same task to pick the partner from.
+// page sets the trial against the passing trials of its task (cohort.tsx) and
+// lists other trials of the same task to pick the partner from.
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
@@ -9,11 +10,12 @@ import { Link, useSearchParams } from "react-router";
 import { alignTrials, type ActionRef, type Alignment } from "@review/analysis";
 
 import { PageHeader, PageTitle } from "~/components/page-header";
-import { fetchTrajectory, fetchTrial, fetchTrials } from "~/lib/api";
+import { fetchTrajectory, fetchTrial } from "~/lib/api";
 import type { TrialResult, TrialSummary } from "~/lib/types";
 import { getTrialUrl } from "~/lib/urls";
 import { cn } from "~/lib/utils";
 
+import { AgainstPassing, useTaskTrials } from "./cohort";
 import { did } from "./events";
 import { PRODUCT_NAME } from "./flags";
 import { useTrialReview, type TrialReview } from "./use-review";
@@ -237,19 +239,7 @@ function AlignmentView({ alignment, a, b }: { alignment: Alignment; a: Side; b: 
 }
 
 function PartnerPicker({ a, taskName }: { a: TrialRef; taskName: string }) {
-  const list = useQuery({
-    queryKey: ["review-partners", taskName],
-    // The server returns at most 100 rows a page; read every page, up to 1,000 trials.
-    queryFn: async () => {
-      const rows: TrialSummary[] = [];
-      for (let page = 1; page <= 10; page++) {
-        const result = await fetchTrials(null, page, 100, { tasks: [taskName] });
-        rows.push(...result.items);
-        if (page >= result.total_pages) break;
-      }
-      return rows;
-    },
-  });
+  const list = useTaskTrials(taskName);
   const rows = (list.data ?? []).filter(
     (row: TrialSummary) => !(row.job_name === a.job && row.name === a.trial) && row.task_name === taskName,
   );
@@ -347,7 +337,27 @@ export default function CompareTrials() {
   } else if (a.error || b.error) {
     body = <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm">{a.error ?? b.error}</div>;
   } else if (!refB) {
-    body = a.trial ? <PartnerPicker a={refA} taskName={a.trial.task_name} /> : <div className="text-sm text-muted-foreground">Loading…</div>;
+    body = a.trial ? (
+      <>
+        <AgainstPassing
+          subject={refA}
+          taskName={a.trial.task_name}
+          model={a.review.model}
+          modelProblem={
+            a.loading
+              ? null
+              : a.review.status === "error"
+              ? `This trial's trajectory could not be read (${a.review.error}), so it cannot be set against the passing trials.`
+              : a.review.status === "none"
+                ? "This trial has no trajectory file, so it cannot be set against the passing trials."
+                : null
+          }
+        />
+        <PartnerPicker a={refA} taskName={a.trial.task_name} />
+      </>
+    ) : (
+      <div className="text-sm text-muted-foreground">Loading…</div>
+    );
   } else if (a.loading || b.loading) {
     body = <div className="text-sm text-muted-foreground">Reading both trajectories…</div>;
   } else if (sameTask === false) {

@@ -37,6 +37,12 @@ export interface TrialRow {
   steps: number | null;
   /** Integrity flag kinds raised for the trial. null: not checked. An empty list: checked, none raised. */
   flags: string[] | null;
+  /**
+   * Flag kinds the trial could not be checked for although others were. For
+   * these the lack of a flag is not known: `flag:<kind>` cannot be ruled out,
+   * and a trial with no flag raised cannot be called `flag:none`.
+   */
+  flagsNotChecked?: string[] | null;
   /** The reviewer's verdict. Left out (undefined): not known. null or '': known to have none. */
   verdict?: string | null;
   /** Whether the reviewer has notes on the trial. Left out or null: not known. */
@@ -458,9 +464,17 @@ function compareLowerBound(atLeast: number, op: NumberOp, wanted: number): Match
   return atLeast > wanted ? 'no-match' : 'unknown';
 }
 
-/** Whether the row passed: reward exactly 1. With no reward, an error means it did not; with neither, it is not known. */
+/**
+ * Whether the row passed, by the same rule as the trial strip and the triage
+ * page: a reward of exactly 1 passed and a reward of exactly 0 did not. Any
+ * other reward (0.5 on a fractional scale, say) is no verdict: neither
+ * `pass:true` nor `pass:false` claims it. With no reward, an error means it
+ * did not pass; with neither, it is not known.
+ */
 function passOf(row: TrialRow): boolean | undefined {
-  if (row.reward !== null) return row.reward === 1;
+  if (row.reward === 1) return true;
+  if (row.reward === 0) return false;
+  if (row.reward !== null) return undefined;
   return hasError(row) ? false : undefined;
 }
 
@@ -499,10 +513,14 @@ function matchTerm(row: TrialRow, term: QueryTerm): MatchResult {
     }
     case 'flag':
       if (row.flags === null || row.flags === undefined) return 'unknown';
-      return decided(row.flags.some((flag) => flag.toLowerCase() === term.value));
+      if (row.flags.some((flag) => flag.toLowerCase() === term.value)) return 'match';
+      // Not raised, but was it looked for?
+      return row.flagsNotChecked?.some((kind) => kind.toLowerCase() === term.value) ? 'unknown' : 'no-match';
     case 'flag-presence':
       if (row.flags === null || row.flags === undefined) return 'unknown';
-      return decided(row.flags.length > 0 === term.present);
+      if (row.flags.length > 0) return decided(term.present);
+      // None raised: only "none" for certain when every kind was checked.
+      return row.flagsNotChecked && row.flagsNotChecked.length > 0 ? 'unknown' : decided(!term.present);
     case 'has':
       if (term.what === 'error') return decided(hasError(row));
       if (term.what === 'notes') return row.hasNotes === null || row.hasNotes === undefined ? 'unknown' : decided(row.hasNotes);

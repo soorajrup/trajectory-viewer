@@ -149,6 +149,67 @@ test("an unlisted share opens for someone who is not signed in, with the review 
   expect(consoleErrors).toEqual([]);
 });
 
+test("on a share, notes and the verdict stay in this browser, and a copied step link opens the same share", async ({ page }) => {
+  const link = share(join(workDir, "jobs", JOB, FAIL), "unlisted", "Notes and links on a share");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  const failed: string[] = [];
+  const writes: string[] = [];
+  // Asking a share where notes are kept must never be a server error, and nothing but that one
+  // question is put to the notes address. (Other requests are left out of this check: the share
+  // server answers 503 "busy" to a burst, and a quick reload, as below, can make one.)
+  const asked: string[] = [];
+  page.on("response", (response) => {
+    if (!response.url().includes("/review-api/")) return;
+    asked.push(new URL(response.url()).pathname.replace(/^\/s\/[^/]+/, ""));
+    if (response.status() >= 500) failed.push(`${response.status()} ${response.url()}`);
+  });
+  page.on("request", (request) => {
+    if (request.method() !== "GET") writes.push(`${request.method()} ${request.url()}`);
+  });
+
+  await page.goto(`${link}/jobs/${JOB}/trials/${FAIL}`);
+  await expect(page.locator("[data-review-strip]")).toHaveAttribute("data-review-strip", "failed-with-failures");
+
+  // A share has no notes folder: the page says where notes are kept instead.
+  const saved = page.locator("[data-review-bar] [data-review-notes-save]");
+  await expect(saved).toHaveAttribute("data-review-notes-home", "browser");
+  await expect(saved).toContainText("Kept in this browser only");
+
+  const step5 = page.locator('[data-review-step="5"]');
+  await step5.locator("[data-review-add-note]").click();
+  await step5.locator("[data-review-note-form]").getByLabel("Note text").fill("seen on the share");
+  await step5.locator("[data-review-note-form]").getByRole("button", { name: "Save note" }).click();
+  await page.locator("#review-verdict").selectOption("legitimate fail");
+  await expect(saved).toHaveAttribute("data-review-notes-save", "saved");
+  // Kept in the browser's own storage, and nothing was sent to the share server.
+  const stored = await page.evaluate(() => Object.entries(window.localStorage).filter(([key]) => key.startsWith("review-notes@1:")));
+  expect(stored).toHaveLength(1);
+  expect(JSON.parse(stored[0][1])).toMatchObject({ format: "review-notes@1", trial: FAIL, verdict: { value: "legitimate fail" } });
+  expect(writes).toEqual([]);
+  expect(asked).toEqual(["/review-api/info"]);
+  await page.reload();
+  await expect(step5.locator('[data-review-note="mine"]')).toContainText("seen on the share");
+  await expect(page.locator("#review-verdict")).toHaveValue("legitimate fail");
+
+  // A jump names the step in the address, still under the share's prefix.
+  await page.locator('[data-review-minimap] [data-review-tick="7"]').click();
+  await expect(page.locator(".review-flash")).toHaveAttribute("data-review-step", "7");
+  expect(page.url()).toBe(`${link}/jobs/${JOB}/trials/${FAIL}?reviewStep=7`);
+
+  // Copy link gives the address of this step on this share; opening it lands there.
+  const copy = step5.locator("[data-review-copy-link]");
+  await copy.click();
+  await expect(copy).toHaveText("Link copied");
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toBe(`${link}/jobs/${JOB}/trials/${FAIL}?reviewStep=5`);
+  await page.goto(copied);
+  await expect(page).toHaveURL(copied);
+  await expect(page.locator(".review-flash")).toHaveAttribute("data-review-step", "5");
+
+  expect(failed).toEqual([]);
+  expect(writes).toEqual([]);
+});
+
 test("a private share is invisible to others and opens for its owner after signing in", async ({ page, browser }) => {
   const link = share(join(workDir, "jobs", JOB, FAIL), "private", "Private run");
 

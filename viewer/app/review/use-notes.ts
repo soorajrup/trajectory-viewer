@@ -1,28 +1,36 @@
-// Review build: a reviewer's notes on the steps of one trial. Ours.
+// Review build: a reviewer's notes on the steps of one trial, and their verdict on it. Ours.
 //
-// Notes are kept in this browser only (localStorage), one entry per job and
-// trial; the server is read-only and nothing is written to disk. A trial
-// folder may also carry a `review-notes.json`, which is shown read-only.
-// Everything read back (from storage, from an imported file, from the trial
-// folder) goes through the library's validation and is shown as plain text.
+// Notes and the verdict are saved in the tool's notes folder on this computer
+// when the tool has one, and in this browser (localStorage) when it has not
+// (a shared page). The saving itself is in notes-session.ts. A trial folder
+// may also carry a `review-notes.json`, which is shown read-only.
+// Everything read back (from the notes folder, from storage, from an imported
+// file, from the trial folder) goes through the library's validation and is
+// shown as plain text.
 
-import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   NOTES_FILE_NAME,
+  VERDICT_TEXT_LIMIT,
   buildNotesFile,
   mergeNotes,
+  mergeVerdicts,
   notesByStep,
   notesTarget,
   parseNotesFile,
   sameNote,
   type NoteLabel,
   type ReviewNote,
+  type ReviewVerdict,
+  type VerdictValue,
 } from "@review/analysis";
 
 import { fetchTrialFile, fetchTrialFiles } from "~/lib/api";
 
 import { did } from "./events";
+import { acquireSession, releaseSession, type NotesSession, type SaveState, type SessionSnapshot } from "./notes-session";
+import { NOTES_INDEX_KEY, browserNotesKey, useNotesHome, type NotesHome } from "./notes-store";
 
 /** How long a deleted note can be brought back. */
 export const UNDO_MS = 7000;
@@ -34,10 +42,12 @@ export interface NotesTarget {
   jobName: string;
   trialName: string;
   step: string | null;
+  /** The trial's own id, when known: the notes folder keeps trials of the same name apart by it. */
+  trialId?: string | null;
 }
 
 export interface ShownNote extends ReviewNote {
-  /** `mine`: kept in this browser, can be changed. `shared`: from the trial folder, read-only. */
+  /** `mine`: the reviewer's own, can be changed. `shared`: from the trial folder, read-only. */
   origin: "mine" | "shared";
 }
 
@@ -64,45 +74,24 @@ export interface NotesState {
   undoRemove: () => void;
   exportFile: () => void;
   importFile: (file: File) => Promise<void>;
-  /** Result of the last import or export, or a storage problem. */
+  /** Result of the last import or export, or something to know about what was loaded. */
   message: NotesMessage | null;
   clearMessage: () => void;
   /** Why the trial folder's notes file is not shown, or a caveat about it. */
   sharedNote: string | null;
   author: string;
   setAuthor: (author: string) => void;
-}
-
-function storageKey(target: NotesTarget): string {
-  return `review-notes@1:${JSON.stringify([target.jobName, target.trialName])}`;
-}
-
-function readStored(key: string): { notes: ReviewNote[]; problem: string | null } {
-  let text: string | null;
-  try {
-    text = window.localStorage.getItem(key);
-  } catch {
-    return { notes: [], problem: "This browser does not allow the tool to keep notes. Notes you add are lost when the page is closed unless you export them." };
-  }
-  if (text === null) return { notes: [], problem: null };
-  const parsed = parseNotesFile(text);
-  if (!parsed.ok) {
-    return { notes: [], problem: `Notes saved earlier in this browser could not be read and are not shown (${parsed.error})` };
-  }
-  return { notes: parsed.file.notes, problem: null };
-}
-
-function writeStored(key: string, target: NotesTarget, notes: ReviewNote[]): string | null {
-  try {
-    const before = window.localStorage.getItem(key);
-    // Saved notes that could not be read are set aside, not written over.
-    if (before !== null && !parseNotesFile(before).ok) window.localStorage.setItem(`${key}:unreadable`, before);
-    if (notes.length === 0) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, JSON.stringify(buildNotesFile(target.jobName, target.trialName, notes)));
-    return null;
-  } catch {
-    return "Notes could not be saved in this browser (its storage is off or full). Export them to keep them.";
-  }
+  /** The reviewer's verdict on the trial, or null when none was given. */
+  verdict: ReviewVerdict | null;
+  /** Give, change or (with null) take back the verdict. `text` is the one-line reason. */
+  setVerdict: (value: VerdictValue | null, text?: string) => void;
+  /** A verdict in the trial folder's notes file, shown read-only. */
+  sharedVerdict: ReviewVerdict | null;
+  /** Whether the notes and the verdict are saved. */
+  save: SaveState;
+  retrySave: () => void;
+  /** Where they are kept; undefined while that is being asked. */
+  home: NotesHome | undefined;
 }
 
 function newId(): string {
@@ -114,53 +103,70 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+const NOT_LOADED: SessionSnapshot = { loaded: false, notes: [], verdict: null, save: { status: "idle" }, notice: null };
+const noSubscription = () => () => {};
+const notLoaded = () => NOT_LOADED;
+
 export function useNotes(target: NotesTarget | null, stepIds: readonly number[]): NotesState {
-  const key = target ? storageKey(target) : null;
   const jobName = target?.jobName ?? "";
   const trialName = target?.trialName ?? "";
   const step = target?.step ?? null;
+  const trialId = target?.trialId ?? null;
+  const home = useNotesHome();
+  const backend = home?.kind;
+  const queryClient = useQueryClient();
 
-  const [mine, setMine] = useState<ReviewNote[]>([]);
-  const [message, setMessage] = useState<NotesMessage | null>(null);
+  // The session of this trial: shared with whatever else on the page shows its notes.
+  const [session, setSession] = useState<NotesSession | null>(null);
+  useEffect(() => {
+    if (target === null || !backend) {
+      setSession(null);
+      return;
+    }
+    const acquired = acquireSession({ jobName, trialName, trialId }, backend);
+    // The review queue counts verdicts from the index of saved notes.
+    acquired.onSaved = () => void queryClient.invalidateQueries({ queryKey: NOTES_INDEX_KEY });
+    setSession(acquired);
+    return () => releaseSession(acquired);
+    // `target` may be a new object on every render; the names say which trial it is.
+  }, [target === null, jobName, trialName, trialId, backend, queryClient]);
+
+  const state = useSyncExternalStore(session?.subscribe ?? noSubscription, session?.getSnapshot ?? notLoaded, notLoaded);
+  const mine = state.notes;
+
+  const [ownMessage, setMessage] = useState<NotesMessage | null>(null);
   const [undo, setUndo] = useState<ReviewNote | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Load this trial's notes, and follow changes made in another tab.
+  // Another trial: nothing of the last one is left on screen.
   useEffect(() => {
     setUndo(null);
     setMessage(null);
-    if (!key) {
-      setMine([]);
-      return;
-    }
-    const load = () => {
-      const stored = readStored(key);
-      setMine(stored.notes);
-      if (stored.problem) setMessage({ tone: "problem", text: stored.problem });
-    };
-    load();
+  }, [session]);
+
+  // Without a notes folder: follow changes made in another tab.
+  useEffect(() => {
+    if (!session || session.backend !== "browser") return;
+    const key = browserNotesKey(jobName, trialName);
     const onStorage = (event: StorageEvent) => {
-      if (event.key === key) load();
+      if (event.key === key) session.reloadFromBrowser();
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [key]);
+  }, [session, jobName, trialName]);
 
   useEffect(() => () => {
     if (undoTimer.current) clearTimeout(undoTimer.current);
   }, []);
 
-  /** Apply a change to what is stored now (another tab may have written since this one last read). */
   const change = useCallback(
     (edit: (notes: ReviewNote[]) => ReviewNote[]) => {
-      if (!key || !target) return;
-      const next = edit(readStored(key).notes);
-      const problem = writeStored(key, target, next);
-      setMine(next);
-      if (problem) setMessage({ tone: "problem", text: problem });
+      session?.edit((doc) => {
+        const notes = edit(doc.notes);
+        return notes === doc.notes ? doc : { ...doc, notes };
+      });
     },
-    // `target` may be a new object on every render; the key names the same job and trial.
-    [key],
+    [session],
   );
 
   // --- the trial folder's own notes file -------------------------------------
@@ -177,7 +183,7 @@ export function useNotes(target: NotesTarget | null, stepIds: readonly number[])
     staleTime: Infinity,
     retry: false,
   });
-  const shared = useMemo<{ notes: ReviewNote[]; note: string | null }>(() => {
+  const shared = useMemo<{ notes: ReviewNote[]; note: string | null; verdict?: ReviewVerdict | null }>(() => {
     if (!hasShared) return { notes: [], note: null };
     if (sharedText.isError) return { notes: [], note: `${NOTES_FILE_NAME} in the trial folder could not be loaded.` };
     if (sharedText.data === undefined) return { notes: [], note: null };
@@ -188,6 +194,7 @@ export function useNotes(target: NotesTarget | null, stepIds: readonly number[])
     const where = notesTarget(parsed.file, jobName, trialName);
     return {
       notes,
+      verdict: where === "other-trial" ? null : (parsed.file.verdict ?? null),
       note:
         where === "other-trial"
           ? `${NOTES_FILE_NAME} in the trial folder says it was written for trial "${parsed.file.trial}" of job "${parsed.file.job}". Its notes are shown, but their steps may not be this trial's.`
@@ -292,7 +299,7 @@ export function useNotes(target: NotesTarget | null, stepIds: readonly number[])
     // folder's file with the export loses nothing.
     // (Merging gives each note its own id in the file.)
     const notes = mergeNotes([], all.map(({ origin: _origin, ...note }) => note)).notes;
-    const file = buildNotesFile(target.jobName, target.trialName, notes);
+    const file = buildNotesFile(target.jobName, target.trialName, notes, { verdict: state.verdict });
     const blob = new Blob([JSON.stringify(file, null, 2) + "\n"], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -302,13 +309,16 @@ export function useNotes(target: NotesTarget | null, stepIds: readonly number[])
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    setMessage({ tone: "ok", text: `Exported ${plural(notes.length, "note", "notes")} as ${link.download}.` });
+    setMessage({
+      tone: "ok",
+      text: `Exported ${plural(notes.length, "note", "notes")}${state.verdict ? " and the verdict" : ""} as ${link.download}.`,
+    });
     did("notes-export", { notes: notes.length });
-  }, [target, all]);
+  }, [target, all, state.verdict]);
 
   const importFile = useCallback(
     async (file: File) => {
-      if (!target || !key) return;
+      if (!target || !session) return;
       if (file.size > IMPORT_LIMIT_BYTES) {
         setMessage({ tone: "problem", text: `Nothing was imported: ${file.name} is larger than 5 MB, which no notes file should be.` });
         return;
@@ -334,10 +344,17 @@ export function useNotes(target: NotesTarget | null, stepIds: readonly number[])
         return;
       }
       // Merged against everything shown, so a note the trial folder already holds is not added again.
-      const stored = readStored(key).notes;
+      const stored = session.getSnapshot().notes;
       const merged = mergeNotes([...shared.notes, ...stored], parsed.file.notes);
       const added = merged.notes.slice(shared.notes.length + stored.length);
-      if (added.length) change((notes) => [...notes, ...added]);
+      // A trial has one verdict: the file's is taken when there is none here, or when it is the newer one.
+      const verdict = mergeVerdicts(session.getSnapshot().verdict, parsed.file.verdict);
+      if (added.length || verdict.kept === "incoming") {
+        session.edit((doc) => ({
+          notes: added.length ? [...doc.notes, ...added] : doc.notes,
+          verdict: verdict.kept === "incoming" ? (verdict.verdict ?? null) : doc.verdict,
+        }));
+      }
       const known = new Set(stepIds);
       const stray = stepIds.length ? added.filter((note) => !known.has(note.stepId)).length : 0;
       const parts = [
@@ -345,17 +362,49 @@ export function useNotes(target: NotesTarget | null, stepIds: readonly number[])
         merged.alreadyThere ? `${plural(merged.alreadyThere, "note was", "notes were")} already here.` : "",
         merged.renamed ? `${plural(merged.renamed, "note", "notes")} shared an id with a different note and ${merged.renamed === 1 ? "was" : "were"} kept alongside it.` : "",
         stray ? `${plural(stray, "note points", "notes point")} at a step this trial does not have; ${stray === 1 ? "it is" : "they are"} listed below.` : "",
+        verdict.conflict ? (verdict.note ?? "") : verdict.kept === "incoming" ? `The file's verdict, "${verdict.verdict?.value}", was taken.` : "",
         where === "other-job" ? `The file was written for job "${parsed.file.job}".` : "",
       ];
       setMessage({ tone: "ok", text: parts.filter(Boolean).join(" ") });
     },
-    [target, key, shared.notes, stepIds, change],
+    [target, session, shared.notes, stepIds],
   );
 
-  const clearMessage = useCallback(() => setMessage(null), []);
+  const clearMessage = useCallback(() => {
+    setMessage(null);
+    session?.clearNotice();
+  }, [session]);
+
+  const setVerdict = useCallback(
+    (value: VerdictValue | null, text?: string) => {
+      if (!session) return;
+      let changed = false;
+      session.edit((doc) => {
+        changed = true;
+        if (value === null) {
+          if (doc.verdict === null) changed = false;
+          return doc.verdict === null ? doc : { ...doc, verdict: null };
+        }
+        const verdict: ReviewVerdict = { value, at: new Date().toISOString() };
+        const reason = (text ?? "").replace(/\s+/g, " ").trim().slice(0, VERDICT_TEXT_LIMIT);
+        if (reason) verdict.text = reason;
+        if (author.trim()) verdict.author = author.trim();
+        const before = doc.verdict;
+        // The same call and reason again is not a new verdict: its time stays.
+        if (before && before.value === verdict.value && (before.text ?? "") === (verdict.text ?? "")) {
+          changed = false;
+          return doc;
+        }
+        return { ...doc, verdict };
+      });
+      if (changed) did("verdict-set", { value });
+    },
+    [session, author],
+  );
+  const retrySave = useCallback(() => session?.retry(), [session]);
 
   return {
-    enabled: target !== null,
+    enabled: target !== null && session !== null,
     byStep,
     all,
     mineCount: all.length - shared.notes.length,
@@ -368,10 +417,16 @@ export function useNotes(target: NotesTarget | null, stepIds: readonly number[])
     undoRemove,
     exportFile,
     importFile,
-    message,
+    message: ownMessage ?? state.notice,
     clearMessage,
     sharedNote: shared.note,
     author,
     setAuthor,
+    verdict: state.verdict,
+    setVerdict,
+    sharedVerdict: shared.verdict ?? null,
+    save: state.save,
+    retrySave,
+    home,
   };
 }

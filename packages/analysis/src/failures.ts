@@ -9,7 +9,7 @@
 import { profileForAgent, statusRuleLabel } from './agents/index';
 import { flattenActions } from './model';
 import type { ActionModel, TrialModel } from './model';
-import { firstCommandWord } from './shell';
+import { statusCommandWord } from './shell';
 import { truncate } from './util';
 
 /** The parts of a trial's `result.json` this library uses. */
@@ -77,11 +77,32 @@ export interface IndexFailuresOptions {
 /** Commands whose exit status 1 means "no match" or "differs", not a failure. */
 export const BENIGN_COMMANDS: readonly string[] = ['grep', 'rg', 'diff', 'test', '[', 'cmp'];
 
-/** True for exit status 1 from a command whose first word is in `BENIGN_COMMANDS`. */
+/**
+ * True for exit status 1 from a command line whose status comes from one of
+ * `BENIGN_COMMANDS`: the line's main command (after any `cd`, `export` and
+ * the like, `sudo` and `VAR=value`), or the last part of its pipeline. So
+ * `cd /app && grep x f` and `cat log | grep x` are benign, and
+ * `grep x f | wc -l` is not. See `statusCommandWord` for what the text
+ * cannot tell.
+ */
 export function isBenignNonZero(action: ActionModel): boolean {
   if (action.exitCode !== 1 || !action.shell) return false;
-  const word = firstCommandWord(action.shell.command);
-  return word !== undefined && BENIGN_COMMANDS.includes(word);
+  const word = statusCommandWord(action.shell.command);
+  if (word === undefined) return false;
+  return BENIGN_COMMANDS.includes(word) || isProbe(word, action.shell.command);
+}
+
+/**
+ * Commands that only ask whether a program exists: `which x`, `type x`,
+ * `command -v x`. Exit status 1 from one of these means "not installed",
+ * which is an answer, not a failure. `command` counts only with `-v` or `-V`;
+ * without them it runs the program it names.
+ */
+export const PROBE_COMMANDS: readonly string[] = ['which', 'type', 'command -v'];
+
+function isProbe(word: string, command: string): boolean {
+  if (word === 'which' || word === 'type') return true;
+  return word === 'command' && /(^|[\s;&|(])command\s+-[vV]\b/.test(command);
 }
 
 function isCommand(action: ActionModel): boolean {

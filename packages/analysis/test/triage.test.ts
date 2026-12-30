@@ -8,6 +8,7 @@ import {
   mainCommandWord,
   triageTotals,
   trialOutcome,
+  verdictOf,
 } from '../src/index';
 import type { FailureSignature, TriageTrial } from '../src/index';
 import { FIXTURES, claudeTrial, codexTrial, load, sh } from './helpers';
@@ -23,10 +24,25 @@ describe('trialOutcome', () => {
     expect(trialOutcome({ reward: { reward: 1 } }).outcome).toBe('passed');
   });
 
-  it('calls any other single reward unsuccessful, and says the value', () => {
+  it('calls a single reward of exactly 0 unsuccessful, as a number or as the only key', () => {
     expect(trialOutcome({ reward: 0 })).toEqual({ outcome: 'unsuccessful', reason: 'reward 0' });
-    expect(trialOutcome({ reward: { reward: 0.5 } })).toEqual({ outcome: 'unsuccessful', reason: 'reward 0.5' });
-    expect(trialOutcome({ reward: 0.999 }).outcome).toBe('unsuccessful');
+    expect(trialOutcome({ reward: { reward: 0 } })).toEqual({ outcome: 'unsuccessful', reason: 'reward 0' });
+  });
+
+  it('gives no verdict to a reward that is neither 0 nor 1, and shows the value', () => {
+    expect(trialOutcome({ reward: { reward: 0.5 } })).toEqual({ outcome: 'no-verdict', reason: 'reward 0.5, which is neither 0 nor 1' });
+    expect(trialOutcome({ reward: 0.999 })).toEqual({ outcome: 'no-verdict', reason: 'reward 0.999, which is neither 0 nor 1' });
+    expect(trialOutcome({ reward: 2 }).outcome).toBe('no-verdict');
+  });
+
+  it('makes the same call as the strip at the top of a trial', () => {
+    const shapes: unknown[] = [1, 0, 0.5, { reward: 1 }, { reward: 0 }, { reward: 0.25 }, { style: 1, tests: 0 }, { score: 1 }, {}, null, undefined];
+    for (const reward of shapes) {
+      const result = { reward } as Parameters<typeof trialOutcome>[0];
+      const strip = verdictOf(result).kind;
+      const expected = strip === 'passed' ? 'passed' : strip === 'failed' ? 'unsuccessful' : 'no-verdict';
+      expect(trialOutcome(result).outcome, JSON.stringify(reward)).toBe(expected);
+    }
   });
 
   it('calls a trial with an exception unsuccessful whatever its reward', () => {

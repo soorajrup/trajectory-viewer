@@ -2,7 +2,7 @@
 
 import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { PLAYBACK_SPEEDS, type Mark } from "@review/analysis";
 
@@ -12,9 +12,10 @@ import { Kbd } from "~/components/ui/kbd";
 import { cn } from "~/lib/utils";
 
 import { did } from "./events";
+import { FlagsRow, StepFlagChips, flagTickText, worstSeverity } from "./integrity";
 import { NotesMenu, StepNotes } from "./notes";
 import type { TrialReview } from "./use-review";
-import type { Playback, ReviewView } from "./use-review-view";
+import { nameStepInAddress, stepLink, type Playback, type ReviewView } from "./use-review-view";
 
 const STRIP_TONE: Record<string, string> = {
   "failed-with-failures": "border-destructive/30 bg-destructive/10",
@@ -236,6 +237,8 @@ export function ReviewPanel({
         </div>
       </div>
 
+      <FlagsRow review={review} view={view} />
+
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <PlaybackControls playback={view.playback} currentStepId={view.currentStepId} />
         <div className="ml-auto">
@@ -243,12 +246,14 @@ export function ReviewPanel({
         </div>
       </div>
 
-      {/* Room above the ticks for the cap that marks a step with a note. */}
-      <div className="flex h-5 w-full items-stretch gap-px pt-2" role="list" aria-label="Steps, with failure marks and notes" data-review-minimap>
+      {/* Room above the ticks for the cap that marks a step with a note, and below for the dot that marks a flagged one. */}
+      <div className="flex h-7 w-full items-stretch gap-px py-2" role="list" aria-label="Steps, with failure marks, flags and notes" data-review-minimap>
         {stepIds.map((stepId) => {
           const level = worst(view.marksByStep.get(stepId) as Mark[] | undefined);
           const hit = view.hitsByStep.has(stepId);
           const noteCount = view.notes.byStep.get(stepId)?.length ?? 0;
+          const flags = view.flagsByStep.get(stepId);
+          const flagged = flags ? worstSeverity(flags) : null;
           const current = view.currentStepId === stepId;
           const playhead = current && view.playback.on;
           return (
@@ -256,10 +261,11 @@ export function ReviewPanel({
               key={stepId}
               type="button"
               role="listitem"
-              title={`Step ${stepId}${level === "failure" ? ": failure" : level === "warning" ? ": output truncated" : level === "benign" ? ": non-zero exit, likely benign" : ""}${hit ? " (search match)" : ""}${noteCount ? ` (${noteCount} ${noteCount === 1 ? "note" : "notes"})` : ""}${playhead ? " (play back is here)" : ""}`}
+              title={`Step ${stepId}${level === "failure" ? ": failure" : level === "warning" ? ": output truncated" : level === "benign" ? ": non-zero exit, likely benign" : ""}${flagTickText(flags)}${hit ? " (search match)" : ""}${noteCount ? ` (${noteCount} ${noteCount === 1 ? "note" : "notes"})` : ""}${playhead ? " (play back is here)" : ""}`}
               onClick={() => view.jump(stepId)}
               data-review-tick={stepId}
               data-review-noted={noteCount > 0 ? noteCount : undefined}
+              data-review-flagged={flagged ?? undefined}
               data-review-playhead={playhead ? "" : undefined}
               className={cn(
                 "relative min-w-[2px] flex-1 rounded-[1px] bg-accent hover:bg-foreground/40",
@@ -272,6 +278,13 @@ export function ReviewPanel({
                 // A step with a note carries a cap above its tick, as wide as the tick and never thinner than a dot.
                 noteCount > 0 &&
                   "before:absolute before:-top-2 before:left-1/2 before:h-1 before:w-full before:min-w-1.5 before:-translate-x-1/2 before:rounded-full before:bg-foreground before:content-['']",
+                // A flagged step carries a small diamond under its tick, in the tone of its flag: a different
+                // shape and place from a failure (the tick itself) and from a note (the cap above).
+                flagged &&
+                  "after:absolute after:-bottom-2 after:left-1/2 after:size-1.5 after:-translate-x-1/2 after:rotate-45 after:content-['']",
+                flagged === "high" && "after:bg-destructive",
+                flagged === "medium" && "after:bg-warning",
+                flagged === "info" && "after:bg-muted-foreground",
               )}
             />
           );
@@ -309,8 +322,63 @@ export function StepMarks({ stepId, view }: { stepId: number; view: ReviewView |
   return (
     <>
       <StepMarkChips stepId={stepId} view={view} />
+      <StepFlagChips stepId={stepId} view={view} />
       <StepNotes stepId={stepId} view={view} />
+      <CopyStepLink stepId={stepId} />
     </>
+  );
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // No clipboard access (a page not served over a secure connection, or permission refused): try the older way.
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const copied = document.execCommand("copy");
+    area.remove();
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
+/** "Copy link": the address that opens this trial at this step. */
+function CopyStepLink({ stepId }: { stepId: number }) {
+  const [said, setSaid] = useState<"copied" | "failed" | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="h-6 px-2 text-xs text-muted-foreground"
+      title={said === "failed" ? "The browser did not allow copying. The address bar now holds the link to this step." : `Copy a link that opens this trial at step ${stepId}`}
+      onClick={async () => {
+        const copied = await copyText(stepLink(stepId));
+        // Either way the address bar names this step, so it can be copied from there.
+        nameStepInAddress(stepId);
+        setSaid(copied ? "copied" : "failed");
+        if (copied) did("step-link-copy", { stepId });
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => setSaid(null), 2500);
+      }}
+      data-review-copy-link={stepId}
+    >
+      {said === "copied" ? "Link copied" : said === "failed" ? "Not copied: link is in the address bar" : "Copy link"}
+    </Button>
   );
 }
 

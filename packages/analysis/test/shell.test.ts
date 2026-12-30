@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstCommandWord, inferShellFileOps } from '../src/index';
+import { firstCommandWord, inferShellFileOps, statusCommandWord } from '../src/index';
 import { parseApplyPatch } from '../src/patch';
 import { parseShell, unwrapShell } from '../src/shell';
 
@@ -30,6 +30,28 @@ describe('parseShell', () => {
     expect(cmd?.redirects.map((r) => [r.fd, r.op, r.target.text])).toEqual([[undefined, '>', 'build.log']]);
     const [err] = parseShell('make 2> err.log');
     expect(err?.redirects.map((r) => [r.fd, r.op, r.target.text])).toEqual([['2', '>', 'err.log']]);
+  });
+});
+
+describe('statusCommandWord', () => {
+  it('is the main command, or the last part of its pipeline', () => {
+    expect(statusCommandWord('grep foo bar')).toBe('grep');
+    expect(statusCommandWord('cd /app && grep foo bar')).toBe('grep');
+    expect(statusCommandWord('cd /app\nexport A=1\nsudo -n /usr/bin/diff a b')).toBe('diff');
+    expect(statusCommandWord('VAR=1 diff a b')).toBe('diff');
+    expect(statusCommandWord('cat log | grep ERROR')).toBe('grep');
+    expect(statusCommandWord('cd /app && cat log | sort | grep -c ERROR')).toBe('grep');
+    expect(statusCommandWord('grep foo bar | wc -l')).toBe('wc');
+    expect(statusCommandWord("bash -lc 'cd /app && git diff | grep foo'")).toBe('grep');
+  });
+
+  it('does not look past the pipeline, and gives nothing for a name it cannot read', () => {
+    expect(statusCommandWord('grep foo bar && make test')).toBe('grep');
+    expect(statusCommandWord('cat log | $FILTER')).toBeUndefined();
+    expect(statusCommandWord('$TOOL x')).toBeUndefined();
+    expect(statusCommandWord('')).toBeUndefined();
+    // Nothing but setup: its own first word.
+    expect(statusCommandWord('cd /app')).toBe('cd');
   });
 });
 

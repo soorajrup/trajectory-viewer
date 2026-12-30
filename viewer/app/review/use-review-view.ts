@@ -1,15 +1,36 @@
 // Review build: view state for a trial under review (marks, jumps, collapsing, search, notes, play back). Ours.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { playbackDelayMs, searchTrial, type Mark, type PlaybackSpeed, type SearchHit } from "@review/analysis";
+import { playbackDelayMs, searchTrial, type IntegrityFlag, type Mark, type PlaybackSpeed, type SearchHit } from "@review/analysis";
 
 import { did } from "./events";
 import { useNotes, type NotesState } from "./use-notes";
 import type { TrialReview } from "./use-review";
 
 export const JUMP_EVENT = "review:jump";
-/** Address parameter naming the step a trial page should open at (used by the comparison screen). */
+/** Address parameter naming the step a trial page should open at (step links, the comparison screen). */
 export const STEP_PARAM = "reviewStep";
+
+/**
+ * The address of this page with a step named in it. Built from where the page
+ * is now, so under a share's prefix the link opens the same share.
+ */
+export function stepLink(stepId: number): string {
+  const url = new URL(window.location.href);
+  url.searchParams.set(STEP_PARAM, String(stepId));
+  url.hash = "";
+  return url.toString();
+}
+
+/** Make the address bar name the current step, without adding a history entry. */
+export function nameStepInAddress(stepId: number) {
+  try {
+    // The router keeps its own record in the history state; it is passed back unchanged.
+    window.history.replaceState(window.history.state, "", stepLink(stepId));
+  } catch {
+    // Browsers limit how often the address may change; the next jump sets it.
+  }
+}
 
 /** Steps kept visible on each side of a marked step when clean stretches are collapsed. */
 const CONTEXT_STEPS = 1;
@@ -24,6 +45,8 @@ export interface ReviewView {
   /** Steps hidden because they sit in a stretch with no marks. */
   hiddenStepIds: ReadonlySet<number>;
   failureStepIds: number[];
+  /** Flags raised on each step. A loop flag sits on the step it starts at. */
+  flagsByStep: ReadonlyMap<number, IntegrityFlag[]>;
   collapsed: boolean;
   canCollapse: boolean;
   setCollapsed: (collapsed: boolean) => void;
@@ -121,6 +144,17 @@ export function useReviewView(
     [ids, marksByStep],
   );
 
+  const flags = review.flags?.flags;
+  const flagsByStep = useMemo(() => {
+    const map = new Map<number, IntegrityFlag[]>();
+    for (const flag of flags ?? []) {
+      const list = map.get(flag.stepId);
+      if (list) list.push(flag);
+      else map.set(flag.stepId, [flag]);
+    }
+    return map;
+  }, [flags]);
+
   // --- search ---------------------------------------------------------------
   const [query, setQuery] = useState("");
   const [settledQuery, setSettledQuery] = useState("");
@@ -150,7 +184,14 @@ export function useReviewView(
   }, [hits]);
 
   // --- notes ----------------------------------------------------------------
-  const notes = useNotes(options.landOnOpen ? (review.target ?? null) : null, ids);
+  const notesTarget = useMemo(
+    () =>
+      options.landOnOpen && review.target
+        ? { jobName: review.target.jobName, trialName: review.target.trialName, step: review.target.step, trialId: review.target.trialId }
+        : null,
+    [options.landOnOpen, review.target?.jobName, review.target?.trialName, review.target?.step, review.target?.trialId],
+  );
+  const notes = useNotes(notesTarget, ids);
   const notedStepIds = useMemo(() => ids.filter((id) => notes.byStep.has(id)), [ids, notes.byStep]);
 
   // --- collapsing -----------------------------------------------------------
@@ -171,6 +212,7 @@ export function useReviewView(
     ids.forEach((id, index) => {
       const anchor =
         marksByStep.has(id) ||
+        flagsByStep.has(id) ||
         hitsByStep.has(id) ||
         notes.byStep.has(id) ||
         revealed.has(id) ||
@@ -192,11 +234,17 @@ export function useReviewView(
       }
     }
     return hidden;
-  }, [canCollapse, collapsed, ids, marksByStep, hitsByStep, notes.byStep, revealed]);
+  }, [canCollapse, collapsed, ids, marksByStep, flagsByStep, hitsByStep, notes.byStep, revealed]);
 
   // --- jumping --------------------------------------------------------------
   const [currentStepId, setCurrentStepId] = useState<number | null>(null);
   const pending = useRef<{ stepId: number; smooth: boolean } | null>(null);
+  // Another trial (or another step of a multi-step trial): the last one's current step means nothing here.
+  const shownTrial = review.target ? JSON.stringify([review.target.jobName, review.target.trialName, review.target.step]) : null;
+  useEffect(() => {
+    setCurrentStepId(null);
+    pending.current = null;
+  }, [shownTrial]);
   // Read when a jump lands, which can be a frame or a render after it was asked for.
   const playbackOn = useRef(false);
 
@@ -223,7 +271,16 @@ export function useReviewView(
     },
     [flush],
   );
-  const jump = useCallback((stepId: number) => jumpWith(stepId, true), [jumpWith]);
+  // A jump the reviewer asked for (a key, the minimap, a link, play back) is named in the
+  // address, so the address bar can be copied as it is. Where the page opens by itself is not.
+  const namesAddress = options.landOnOpen;
+  const jump = useCallback(
+    (stepId: number) => {
+      jumpWith(stepId, true);
+      if (namesAddress) nameStepInAddress(stepId);
+    },
+    [jumpWith, namesAddress],
+  );
 
   useEffect(() => {
     flush();
@@ -389,6 +446,7 @@ export function useReviewView(
     hitsByStep,
     hiddenStepIds,
     failureStepIds,
+    flagsByStep,
     collapsed,
     canCollapse,
     setCollapsed,

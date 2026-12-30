@@ -55,7 +55,7 @@ class NotesStore:
             raise NotesError(400, "That trial id cannot be used for notes.")
         # The trial's own id is part of the name when known, so two different
         # trials that happen to share a job and trial name keep separate notes.
-        suffix = f"@{trial_id[:12]}" if trial_id else ""
+        suffix = f"@{trial_id}" if trial_id else ""
         path = self.root / _safe(job) / f"{_safe(trial)}{suffix}.json"
         root = self.root.resolve()
         if root not in path.resolve().parents:
@@ -85,16 +85,24 @@ class NotesStore:
         ):
             raise NotesError(400, 'Notes must be a "review-notes@…" document with a list of notes.')
         path = self.path_for(job, trial, trial_id)
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        # Written beside the target and moved into place, so a crash cannot leave half a file.
-        handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".notes-", suffix=".tmp")
+        temporary: str | None = None
         try:
+            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            # Written beside the target and moved into place, so a crash cannot leave half a file.
+            handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".notes-", suffix=".tmp")
             with os.fdopen(handle, "w", encoding="utf-8") as out:
                 json.dump(document, out, ensure_ascii=False, indent=1)
             os.chmod(temporary, 0o600)
             os.replace(temporary, path)
+        except OSError as problem:
+            if temporary:
+                Path(temporary).unlink(missing_ok=True)
+            # Say which folder and why, so the page can tell the reviewer what to fix.
+            reason = problem.strerror or type(problem).__name__
+            raise NotesError(507, f"The notes folder {self.root} could not be written ({reason}).") from None
         except BaseException:
-            Path(temporary).unlink(missing_ok=True)
+            if temporary:
+                Path(temporary).unlink(missing_ok=True)
             raise
         return path
 

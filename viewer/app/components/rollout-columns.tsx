@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { RewardCell } from "~/components/reward-cell";
-import { FailureCell } from "~/review/failure-cell";
+import { FailureCell, FlagsCell } from "~/review/failure-cell";
 import { SortableHeader } from "~/components/ui/data-table";
 import type { TrialSummary } from "~/lib/types";
 import { formatCostUSD, formatStatus } from "~/lib/utils";
@@ -102,6 +102,13 @@ export const rolloutColumns: ColumnDef<TrialSummary>[] = [
     header: () => <div className="text-right">Failures</div>,
     enableSorting: false,
     cell: ({ row }) => <FailureCell row={row.original} />,
+  },
+  {
+    // Review build: places to look found in the trajectory. "n/a" when the trial could not be checked.
+    id: "flags",
+    header: () => <div className="text-right" title="Places to look, found by reading the trajectory. Each may be ordinary work.">Flags</div>,
+    enableSorting: false,
+    cell: ({ row }) => <FlagsCell row={row.original} />,
   },
   {
     id: "duration",

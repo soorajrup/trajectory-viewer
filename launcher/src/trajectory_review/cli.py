@@ -29,7 +29,11 @@ class StartError(Exception):
 
 
 def _subdirs(folder: Path) -> list[Path]:
-    return [d for d in folder.iterdir() if d.is_dir() and not d.name.startswith(".")]
+    """Visible sub-folders. One that cannot be read is treated as not there."""
+    try:
+        return [d for d in folder.iterdir() if d.is_dir() and not d.name.startswith(".")]
+    except OSError:
+        return []
 
 
 def _is_trial(folder: Path) -> bool:
@@ -37,9 +41,13 @@ def _is_trial(folder: Path) -> bool:
 
     This is how trials look both under `harbor run` and after
     `harbor hub trial download`, which writes no job-level files at all.
+    A folder that cannot be read is not a trial.
     """
-    has_record = (folder / "result.json").is_file() or (folder / "config.json").is_file()
-    return has_record and ((folder / "agent").is_dir() or (folder / "verifier").is_dir())
+    try:
+        has_record = (folder / "result.json").is_file() or (folder / "config.json").is_file()
+        return has_record and ((folder / "agent").is_dir() or (folder / "verifier").is_dir())
+    except OSError:
+        return False
 
 
 def _is_job(folder: Path) -> bool:
@@ -51,7 +59,7 @@ def _is_job(folder: Path) -> bool:
 COPY_LIMIT_BYTES = 1024**3
 
 
-def _mirror(source: Path, destination: Path) -> None:
+def _mirror(source: Path, destination: Path, budget: list[int] | None = None) -> None:
     """Rebuild ``source`` under ``destination`` out of hard links.
 
     Links add no data and are indistinguishable from the original files, so
@@ -60,7 +68,9 @@ def _mirror(source: Path, destination: Path) -> None:
     folder the person named. Where linking is not possible (another disk), the
     files are copied, up to COPY_LIMIT_BYTES.
     """
-    copied = 0
+    # ``budget`` is shared by every folder staged for one launch, so the copy
+    # limit applies to the whole job and not to each trial separately.
+    spent = budget if budget is not None else [0]
     for current, dirnames, filenames in os.walk(source, followlinks=False):
         here = Path(current)
         target = destination / here.relative_to(source)
@@ -73,8 +83,8 @@ def _mirror(source: Path, destination: Path) -> None:
             try:
                 os.link(original, target / name)
             except OSError:
-                copied += original.stat().st_size
-                if copied > COPY_LIMIT_BYTES:
+                spent[0] += original.stat().st_size
+                if spent[0] > COPY_LIMIT_BYTES:
                     raise StartError(
                         f"{source} is on a different disk from the temporary folder and is larger "
                         "than 1 GB, so a private copy of it cannot be made. Start the tool on the "
@@ -84,12 +94,30 @@ def _mirror(source: Path, destination: Path) -> None:
                 shutil.copy2(original, target / name)
 
 
-def _stage(job_name: str, sources: list[tuple[Path, str]]) -> Path:
-    """A private jobs folder holding one job made of the given trial folders."""
+# Files Harbor writes at the top of a job folder. They describe the job as a
+# whole (its configuration and totals) and are staged with it.
+JOB_FILES = ("config.json", "result.json", "job.log", "lock.json")
+
+
+def _stage(job_name: str, sources: list[tuple[Path, str]], job_dir: Path | None = None) -> Path:
+    """A private jobs folder holding one job made of the given trial folders.
+
+    ``job_dir`` is given when a whole job was named: its own top-level files
+    are staged too, so the job's configuration and totals still show.
+    """
     root = Path(tempfile.mkdtemp(prefix="trajectory-review-"))
     atexit.register(shutil.rmtree, root, ignore_errors=True)
+    budget = [0]
     for source, trial_name in sources:
-        _mirror(source, root / job_name / trial_name)
+        _mirror(source, root / job_name / trial_name, budget)
+    if job_dir is not None:
+        for name in JOB_FILES:
+            original = job_dir / name
+            if original.is_file() and not original.is_symlink():
+                try:
+                    os.link(original, root / job_name / name)
+                except OSError:
+                    shutil.copy2(original, root / job_name / name)
     return root
 
 
@@ -119,7 +147,7 @@ def resolve_jobs_dir(folder: Path) -> tuple[Path, str]:
         return staged, f"/jobs/{job_name}/trials/{folder.name}"
     if _is_job(folder):
         trials = [(d, d.name) for d in _subdirs(folder) if _is_trial(d) and not d.is_symlink()]
-        staged = _stage(folder.name, trials)
+        staged = _stage(folder.name, trials, job_dir=folder)
         return staged, f"/jobs/{folder.name}"
 
     subdirs = _subdirs(folder)
@@ -202,6 +230,10 @@ def build_app(
 # to review. A folder with one of these names can still be reviewed as ./share.
 SHARING_COMMANDS = ("login", "logout", "share", "shares")
 
+# The same for the scriptable commands (see analysis.py), which print the
+# review's results for trials on disk instead of starting the app.
+ANALYSIS_COMMANDS = ("failures", "flags", "files", "triage", "diff", "search")
+
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else list(argv)
@@ -213,6 +245,10 @@ def main(argv: list[str] | None = None) -> int:
         from . import hub
 
         return hub.main(arguments[1:])
+    if arguments and arguments[0] in ANALYSIS_COMMANDS:
+        from . import analysis
+
+        return analysis.main(arguments)
 
     parser = argparse.ArgumentParser(
         prog="trajectory-review",
@@ -220,6 +256,8 @@ def main(argv: list[str] | None = None) -> int:
         epilog=(
             "To review something that is on Harbor Hub: "
             "`trajectory-review fetch <address of the trial or job page>`. "
+            "For scripts (needs Node.js 18 or newer): "
+            "`trajectory-review failures|flags|files|triage|diff|search <folder> [--json]`. "
             "Sharing is separate and only happens when asked for: "
             "`trajectory-review login --server URL`, `trajectory-review share <folder>`, "
             "`trajectory-review shares`, `trajectory-review logout`. "
