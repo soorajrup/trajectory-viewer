@@ -14,6 +14,13 @@ jobs:
       - name: Analysis library
         working-directory: packages/analysis
         run: npm ci && npm run typecheck && npm test
+      - name: Scripting commands
+        working-directory: packages/cli
+        run: npm ci && npm run typecheck && npm test
+      # Built before the launcher's tests, so the test that runs the real
+      # bundle through `trajectory-review failures` is not skipped.
+      - name: Build the scripting commands
+        run: ./scripts/build-cli.sh
       - name: Web app
         working-directory: viewer
         run: npm ci && npm run typecheck
@@ -25,3 +32,48 @@ jobs:
       - name: Browser test
         working-directory: e2e
         run: npm ci && npx playwright install --with-deps chromium && npx playwright test
+
+  # The scripting commands promise to run on Node.js 18. The tests above need
+  # a newer Node, so the bundle is built there and then run here on 18, on the
+  # demo job that ships in the package.
+  commands-on-node-18:
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE: launcher/src/trajectory_review/analysis_cli.mjs
+      DEMO: launcher/src/trajectory_review/demo_job
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the bundle
+        run: ./scripts/build-cli.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - name: Run every command on Node 18
+        run: |
+          set -euo pipefail
+          node --version | grep -q '^v18\.'
+          check() {
+            name="$1"; shift
+            node "$BUNDLE" "$name" --json "$@" > out.json
+            node -e '
+              const doc = JSON.parse(require("fs").readFileSync("out.json", "utf8"));
+              const want = "trajectory-review/" + process.argv[1] + "@1";
+              if (doc.schema !== want) throw new Error("schema " + doc.schema + ", wanted " + want);
+              if (!Array.isArray(doc.results) || doc.results.length === 0) throw new Error("no results");
+              if (doc.errors.length !== 0) throw new Error("errors: " + JSON.stringify(doc.errors));
+            ' "$name"
+            echo "ok: $name"
+          }
+          check failures "$DEMO/fix-csv-totals__Fq3LmWd"
+          check flags "$DEMO/fix-csv-totals__Wm2XsYe"
+          check files "$DEMO/fix-csv-totals__Fq3LmWd"
+          check triage "$DEMO"
+          check diff "$DEMO/fix-csv-totals__Fq3LmWd" "$DEMO/fix-csv-totals__Hc7RpZa"
+          check search "$DEMO/fix-csv-totals__Fq3LmWd" --query pytest
+          # Text output too, with nothing on standard error.
+          node "$BUNDLE" failures "$DEMO/fix-csv-totals__Fq3LmWd" 2> err.txt
+          test ! -s err.txt
+
