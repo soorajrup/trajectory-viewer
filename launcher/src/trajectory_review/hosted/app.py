@@ -132,6 +132,8 @@ def harbor_app(jobs_dir: Path) -> tuple[Any, Callable[[], Any]]:
     # Same as the local tool: Harbor's pricing route must use the price table
     # bundled with the package, not download one.
     os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
+    # Same as the local tool: no other origin may be let in to read a share.
+    os.environ.pop("HARBOR_VIEWER_DEV_ORIGINS", None)
     from harbor.viewer import create_app
     from harbor.viewer.sources import FolderSource
 

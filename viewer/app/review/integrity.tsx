@@ -18,10 +18,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover
 import { cn } from "~/lib/utils";
 
 import { did } from "./events";
+import { HelpLink } from "./help-link";
 import type { TrialReview } from "./use-review";
 import type { ReviewView } from "./use-review-view";
 
-const SEVERITY_ORDER: readonly FlagSeverity[] = ["high", "medium", "info"];
+export const SEVERITY_ORDER: readonly FlagSeverity[] = ["high", "medium", "info"];
 
 /** Dashed, so a flag is never mistaken for a failure mark (which is solid). */
 export const FLAG_TONE: Record<FlagSeverity, string> = {
@@ -36,7 +37,7 @@ export const FLAG_TEXT_TONE: Record<FlagSeverity, string> = {
   info: "text-muted-foreground",
 };
 
-const SEVERITY_WORDS: Record<FlagSeverity, string> = {
+export const SEVERITY_WORDS: Record<FlagSeverity, string> = {
   high: "worth a look first",
   medium: "worth a look",
   info: "for information",
@@ -182,6 +183,7 @@ export function FlagsRow({ review, view }: { review: TrialReview; view: ReviewVi
       {kinds.length === 0 && unchecked.length > 0 && <span className="text-muted-foreground">None found in what could be checked</span>}
       {kinds.length > 0 && <span className="text-xs text-muted-foreground">Places to look; each may be ordinary work.</span>}
       <FlagsHelp className="text-xs" />
+      <HelpLink section="flags" about="flags" />
       {unchecked.map((group) => (
         <span key={group.reason} className="basis-full text-xs text-warning" data-review-flags-not-checked>
           This trial could not be checked for: {group.kinds.map((kind) => FLAG_DESCRIPTIONS[kind].title.toLowerCase()).join(", ")} (

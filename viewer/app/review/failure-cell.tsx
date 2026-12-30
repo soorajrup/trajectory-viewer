@@ -10,10 +10,36 @@ import { useParams } from "react-router";
 import type { TrialSummary } from "~/lib/types";
 import { cn } from "~/lib/utils";
 
+import { did } from "./events";
 import { FLAG_TEXT_TONE, flagCount, flagCountTitle } from "./integrity";
 import { factsReader, trialRef, useTrialRead, type ReadState, type TrialFacts } from "./trial-reader";
 
-function useFacts(row: TrialSummary): { jobName: string | undefined; finished: boolean; state: ReadState<TrialFacts> | undefined } {
+/** "unreadable", with the reason, and a way to read the trial again. */
+export function ReadFailed({ reason, onRetry, className }: { reason: string | undefined; onRetry?: () => void; className?: string }) {
+  return (
+    <div className={cn("whitespace-nowrap text-warning", className)} title={reason} data-review-read-failed>
+      unreadable
+      {onRetry && (
+        <button
+          type="button"
+          className="ml-1.5 rounded-sm underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          title={`Read this trial again. It failed with: ${reason ?? "no reason given"}`}
+          onClick={(event) => {
+            // The row around this cell opens the trial on a click; this click only reads again.
+            event.stopPropagation();
+            did("read-retry");
+            onRetry();
+          }}
+          data-review-read-retry
+        >
+          Retry
+        </button>
+      )}
+    </div>
+  );
+}
+
+function useFacts(row: TrialSummary): { jobName: string | undefined; finished: boolean; state: ReadState<TrialFacts> | undefined; onRetry?: () => void } {
   // Rows on a job's own page carry no job name; the address does.
   const params = useParams();
   const jobName = row.job_name ?? params.jobName;
@@ -24,7 +50,8 @@ function useFacts(row: TrialSummary): { jobName: string | undefined; finished: b
     () => (jobName && finished ? trialRef(jobName, row) : null),
     [jobName, finished, row.name, row.finished_at, row.agent_name, row.reward, row.error_type],
   );
-  return { jobName, finished, state: useTrialRead(factsReader, ref) };
+  const onRetry = useMemo(() => (ref ? () => factsReader.retry(ref, true) : undefined), [ref]);
+  return { jobName, finished, state: useTrialRead(factsReader, ref), onRetry };
 }
 
 /** What both columns show before there is anything to count; null once the trajectory has been read. */
@@ -32,11 +59,13 @@ function unreadCell({
   jobName,
   finished,
   state,
+  onRetry,
   className = "text-right",
 }: {
   jobName: string | undefined;
   finished: boolean;
   state: ReadState<TrialFacts> | undefined;
+  onRetry?: () => void;
   className?: string;
 }): React.ReactNode | null {
   if (!jobName) return <div className={cn("whitespace-nowrap text-muted-foreground", className)}>-</div>;
@@ -54,13 +83,8 @@ function unreadCell({
       </div>
     );
   }
-  if (state.status === "failed") {
-    return (
-      <div className={cn("whitespace-nowrap text-warning", className)} title={state.error}>
-        unreadable
-      </div>
-    );
-  }
+  // The read itself failed (the tool did not answer, say): it can be tried again.
+  if (state.status === "failed") return <ReadFailed reason={state.error} onRetry={onRetry} className={className} />;
   const facts = state.value;
   if (!facts) return <div className={cn("whitespace-nowrap text-muted-foreground", className)}>-</div>;
   if (facts.kind === "none") {
@@ -70,13 +94,8 @@ function unreadCell({
       </div>
     );
   }
-  if (facts.kind === "unreadable") {
-    return (
-      <div className={cn("whitespace-nowrap text-warning", className)} title={facts.reason}>
-        unreadable
-      </div>
-    );
-  }
+  // The files were fetched and the trajectory in them could not be read. Reading again helps once the file is put right.
+  if (facts.kind === "unreadable") return <ReadFailed reason={facts.reason} onRetry={onRetry} className={className} />;
   return null;
 }
 
@@ -84,6 +103,8 @@ interface Seen {
   jobName: string | undefined;
   finished: boolean;
   state: ReadState<TrialFacts> | undefined;
+  /** Reads the trial again after a failed read. Without it, a failed read shows no Retry. */
+  onRetry?: () => void;
   className?: string;
 }
 

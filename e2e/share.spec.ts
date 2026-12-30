@@ -194,7 +194,8 @@ test("on a share, notes and the verdict stay in this browser, and a copied step 
   // A jump names the step in the address, still under the share's prefix.
   await page.locator('[data-review-minimap] [data-review-tick="7"]').click();
   await expect(page.locator(".review-flash")).toHaveAttribute("data-review-step", "7");
-  expect(page.url()).toBe(`${link}/jobs/${JOB}/trials/${FAIL}?reviewStep=7`);
+  // The address follows the jump a moment later (it is written through the router, not behind its back).
+  await expect(page).toHaveURL(`${link}/jobs/${JOB}/trials/${FAIL}?reviewStep=7`);
 
   // Copy link gives the address of this step on this share; opening it lands there.
   const copy = step5.locator("[data-review-copy-link]");

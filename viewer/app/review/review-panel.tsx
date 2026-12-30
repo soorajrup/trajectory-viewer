@@ -4,20 +4,22 @@ import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "@hugeicons/core-fre
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { PLAYBACK_SPEEDS, type Mark } from "@review/analysis";
+import { PLAYBACK_SPEEDS, type Mark, type StripCase } from "@review/analysis";
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Kbd } from "~/components/ui/kbd";
 import { cn } from "~/lib/utils";
 
+import { copyText } from "./clipboard";
 import { did } from "./events";
+import { HelpLink } from "./help-link";
 import { FlagsRow, StepFlagChips, flagTickText, worstSeverity } from "./integrity";
 import { NotesMenu, StepNotes } from "./notes";
 import type { TrialReview } from "./use-review";
-import { nameStepInAddress, stepLink, type Playback, type ReviewView } from "./use-review-view";
+import { stepLink, type Playback, type ReviewView } from "./use-review-view";
 
-const STRIP_TONE: Record<string, string> = {
+export const STRIP_TONE: Record<StripCase, string> = {
   "failed-with-failures": "border-destructive/30 bg-destructive/10",
   "failed-no-failures": "border-destructive/30 bg-destructive/10",
   "exception-before-verifier": "border-destructive/30 bg-destructive/10",
@@ -142,6 +144,7 @@ export function ReviewPanel({
               Open the Verifier tab
             </button>
           )}
+          <HelpLink section="strip" about="the strip" className="ml-auto" />
         </div>
         {strip.lines.filter((line) => !strip.verifierExcerpt.includes(line)).map((line, index) => (
           <div key={index} className="mt-1 text-muted-foreground">
@@ -191,6 +194,7 @@ export function ReviewPanel({
               <Kbd>e</Kbd>
             </span>
           )}
+          <HelpLink section="counts" about="failure marks and counts" />
         </div>
 
         {view.canCollapse && (
@@ -300,7 +304,7 @@ export function ReviewPanel({
   );
 }
 
-const MARK_LABEL: Record<Mark["kind"], string> = {
+export const MARK_LABEL: Record<Mark["kind"], string> = {
   "failed-command": "failed command",
   error: "tool error",
   warning: "output truncated",
@@ -308,7 +312,7 @@ const MARK_LABEL: Record<Mark["kind"], string> = {
   exception: "trial ended here",
 };
 
-const MARK_TONE: Record<Mark["kind"], string> = {
+export const MARK_TONE: Record<Mark["kind"], string> = {
   "failed-command": "border-destructive/30 bg-destructive/10 text-destructive",
   error: "border-destructive/30 bg-destructive/10 text-destructive",
   exception: "border-destructive/30 bg-destructive/10 text-destructive",
@@ -324,36 +328,13 @@ export function StepMarks({ stepId, view }: { stepId: number; view: ReviewView |
       <StepMarkChips stepId={stepId} view={view} />
       <StepFlagChips stepId={stepId} view={view} />
       <StepNotes stepId={stepId} view={view} />
-      <CopyStepLink stepId={stepId} />
+      <CopyStepLink stepId={stepId} onName={view.nameStep} />
     </>
   );
 }
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // No clipboard access (a page not served over a secure connection, or permission refused): try the older way.
-  }
-  try {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const copied = document.execCommand("copy");
-    area.remove();
-    return copied;
-  } catch {
-    return false;
-  }
-}
-
 /** "Copy link": the address that opens this trial at this step. */
-function CopyStepLink({ stepId }: { stepId: number }) {
+function CopyStepLink({ stepId, onName }: { stepId: number; onName: (stepId: number) => void }) {
   const [said, setSaid] = useState<"copied" | "failed" | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -369,7 +350,7 @@ function CopyStepLink({ stepId }: { stepId: number }) {
       onClick={async () => {
         const copied = await copyText(stepLink(stepId));
         // Either way the address bar names this step, so it can be copied from there.
-        nameStepInAddress(stepId);
+        onName(stepId);
         setSaid(copied ? "copied" : "failed");
         if (copied) did("step-link-copy", { stepId });
         if (timer.current) clearTimeout(timer.current);

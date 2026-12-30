@@ -15,7 +15,7 @@ import type { TrialResult, TrialSummary } from "~/lib/types";
 import { getTrialUrl } from "~/lib/urls";
 import { cn } from "~/lib/utils";
 
-import { AgainstPassing, useTaskTrials } from "./cohort";
+import { AgainstPassing, CutShortNote, useTaskTrials } from "./cohort";
 import { did } from "./events";
 import { PRODUCT_NAME } from "./flags";
 import { useTrialReview, type TrialReview } from "./use-review";
@@ -240,7 +240,7 @@ function AlignmentView({ alignment, a, b }: { alignment: Alignment; a: Side; b: 
 
 function PartnerPicker({ a, taskName }: { a: TrialRef; taskName: string }) {
   const list = useTaskTrials(taskName);
-  const rows = (list.data ?? []).filter(
+  const rows = (list.data?.rows ?? []).filter(
     (row: TrialSummary) => !(row.job_name === a.job && row.name === a.trial) && row.task_name === taskName,
   );
 
@@ -264,6 +264,12 @@ function PartnerPicker({ a, taskName }: { a: TrialRef; taskName: string }) {
     <div className="space-y-1" data-review-partners>
       <div className="mb-2 text-sm text-muted-foreground">
         Pick a trial of <span className="font-mono">{taskName}</span> to compare with.
+        {list.data?.cutShort && (
+          <>
+            {" "}
+            <CutShortNote listed={list.data.rows.length} total={list.data.total} />
+          </>
+        )}
       </div>
       {rows.map((row) => (
         <Link

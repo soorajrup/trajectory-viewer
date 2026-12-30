@@ -1,0 +1,17 @@
+{
+  "task": {
+    "name": "demo/fix-csv-totals",
+    "source": "demo/made-up-tasks"
+  },
+  "trial_name": "fix-csv-totals__Wm2XsYe",
+  "trials_dir": "jobs/demo-made-up-trials",
+  "agent": {
+    "name": "codex",
+    "model_name": "demo/demo-model-a"
+  },
+  "environment": {
+    "type": "docker"
+  },
+  "verifier": {},
+  "job_id": "00000000-0000-4000-8000-00000000d000"
+}

@@ -60,10 +60,21 @@ export function exceedsBytes(text: string, limit: number): boolean {
   return encoder.encode(text).length > limit;
 }
 
+/**
+ * The text without its trailing slashes. A loop, not `/\/+$/`: that pattern
+ * takes time that grows with the square of the length on a long run of
+ * slashes that is not at the end, and trial text is not ours to trust.
+ */
+export function stripTrailingSlashes(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 47) end -= 1;
+  return end === text.length ? text : text.slice(0, end);
+}
+
 /** Join a relative POSIX path onto a directory and remove `.` and `..` parts. */
 export function resolvePosix(path: string, cwd?: string): string {
   let full = path;
-  if (cwd && !path.startsWith('/') && !path.startsWith('~')) full = `${cwd.replace(/\/+$/, '')}/${path}`;
+  if (cwd && !path.startsWith('/') && !path.startsWith('~')) full = `${stripTrailingSlashes(cwd)}/${path}`;
   const absolute = full.startsWith('/');
   const parts: string[] = [];
   for (const part of full.split('/')) {
@@ -80,7 +91,7 @@ export function resolvePosix(path: string, cwd?: string): string {
 }
 
 export function basename(path: string): string {
-  const trimmed = path.replace(/\/+$/, '');
+  const trimmed = stripTrailingSlashes(path);
   const i = trimmed.lastIndexOf('/');
   return i === -1 ? trimmed : trimmed.slice(i + 1);
 }

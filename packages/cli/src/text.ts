@@ -13,6 +13,34 @@ export interface Style {
 export const PLAIN: Style = { bold: (text) => text, dim: (text) => text };
 export const COLOUR: Style = { bold: (text) => `\u001b[1m${text}\u001b[22m`, dim: (text) => `\u001b[2m${text}\u001b[22m` };
 
+// The three sequences `COLOUR` writes. Nothing else may reach a terminal as a control.
+const OUR_STYLE = /\u001b\[(?:1|2|22)m/g;
+// Control characters (all but newline and tab), and the characters that reorder text on screen.
+const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+
+const shown = (char: string): string => {
+  const code = char.charCodeAt(0);
+  return code <= 0xff ? `\\x${code.toString(16).padStart(2, '0')}` : `\\u${code.toString(16).padStart(4, '0')}`;
+};
+
+/**
+ * Text that is safe to print to a terminal. Commands, task names and test
+ * names come from the trial, and a trial can hold escape sequences that
+ * retitle the window, clear the screen, move the cursor or hide text. Each
+ * control character is printed as its code (`\x1b`) instead, so it does
+ * nothing and a reader can see it was there. Bold and dim, which this
+ * program writes itself, are kept.
+ */
+export function forTerminal(text: string): string {
+  let out = '';
+  let last = 0;
+  for (const match of text.matchAll(OUR_STYLE)) {
+    out += text.slice(last, match.index).replace(CONTROLS, shown) + match[0];
+    last = match.index + match[0].length;
+  }
+  return out + text.slice(last).replace(CONTROLS, shown);
+}
+
 /** Rows as aligned columns. The last column is not padded. With `head`, the first row is a heading. */
 export function table(rows: readonly (readonly string[])[], indent = '', head?: Style): string[] {
   const widths: number[] = [];
@@ -83,14 +111,27 @@ export function flagsText(results: FlagsResult[], opts: { details: boolean }, st
     Object.entries(result.summary)
       .filter(([, entry]) => entry.count !== null && entry.count > 0)
       .map(([kind, entry]) => `${kind} ${entry.count}`)
-      .join(', ') || 'none found';
+      .join(', ') || (result.notChecked.length > 0 ? 'none found in what was checked' : 'none found');
+  // As in the app: a number only when every kind was checked, `N+` when some
+  // were not, `n/a` when none could be. A lack of flags is never shown as 0
+  // for a trial that was not checked.
+  const unchecked = (result: FlagsResult): 'none' | 'some' | 'all' => {
+    const entries = Object.values(result.summary);
+    const missing = entries.filter((entry) => !entry.checked).length;
+    if (missing === 0 && result.notChecked.length === 0) return 'none';
+    return entries.length > 0 && missing === entries.length ? 'all' : 'some';
+  };
+  const counted = (result: FlagsResult, n: number): string => {
+    const state = unchecked(result);
+    return state === 'all' ? 'n/a' : state === 'some' ? `${n}+` : String(n);
+  };
   const lines = table(
     [
       ['TRIAL', 'FLAGS', 'HIGH', 'KINDS', 'NOT CHECKED'],
       ...results.map((result) => [
         result.path,
-        String(result.flags.length),
-        String(result.flags.filter((flag) => flag.severity === 'high').length),
+        counted(result, result.flags.length),
+        counted(result, result.flags.filter((flag) => flag.severity === 'high').length),
         kinds(result),
         result.notChecked.map((entry) => entry.kind).join(', ') || '-',
       ]),
@@ -101,7 +142,10 @@ export function flagsText(results: FlagsResult[], opts: { details: boolean }, st
   if (!opts.details && results.length > 1) return [...lines, '', style.dim('Each flag with its step and evidence: add --details, or name one trial.')];
   for (const result of results) {
     lines.push('', style.bold(result.path), `  ${who(result)}`);
-    if (result.flags.length === 0) lines.push('  no flags');
+    if (result.flags.length === 0) {
+      const state = unchecked(result);
+      lines.push(state === 'all' ? '  could not be checked for flags' : state === 'some' ? '  no flags in what was checked' : '  no flags');
+    }
     else {
       lines.push(
         ...table(

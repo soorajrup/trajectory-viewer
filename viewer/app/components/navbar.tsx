@@ -10,6 +10,8 @@ import { toast } from "sonner";
 
 import { AuthButton } from "~/components/auth-button";
 import { PRODUCT_NAME, REVIEW_ONLY } from "~/review/flags";
+// Review build: the Guide button added to the navbar below.
+import { GuideControl } from "~/review/guide";
 import { buttonVariants } from "~/components/ui/button";
 import {
   Tooltip,
@@ -169,6 +171,8 @@ export function ViewerShell({
                   </TooltipContent>
                 </Tooltip>
               )}
+              {/* Review build: the Guide button (with its panel and first-use offer). */}
+              <GuideControl />
               {config.source !== "server" && !REVIEW_ONLY && <AuthButton />}
             </div>
           </div>

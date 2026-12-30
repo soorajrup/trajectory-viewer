@@ -1,4 +1,4 @@
-"""Command line entry point: start a private, read-only review server for a jobs folder."""
+"""Command line entry point: start a private review server for a jobs folder (or for the demo job)."""
 
 from __future__ import annotations
 
@@ -22,6 +22,12 @@ from .safety import TOKEN_PARAM, SafetyMiddleware, new_token
 
 STATIC_DIR = Path(__file__).parent / "static"
 HOST = "127.0.0.1"
+
+# The demo job: made-up trials for learning the tool, written by
+# scripts/make_demo_job.py and carried in the package. DEMO_JOB is the name
+# the app shows it under, so every page that names the job says it is a demo.
+DEMO_DIR = Path(__file__).parent / "demo_job"
+DEMO_JOB = "demo-made-up-trials"
 
 
 class StartError(Exception):
@@ -165,6 +171,32 @@ def resolve_jobs_dir(folder: Path) -> tuple[Path, str]:
     )
 
 
+def resolve_demo() -> tuple[Path, str]:
+    """A private copy of the demo job, and the page to open first.
+
+    Staged like any named job: the server reads a temporary folder of links
+    (or copies), never the package's own folder, and nothing is written there.
+    """
+    trials = [(d, d.name) for d in sorted(_subdirs(DEMO_DIR)) if _is_trial(d)] if DEMO_DIR.is_dir() else []
+    if not trials:
+        raise StartError(
+            f"The demo job is missing from this build ({DEMO_DIR}). "
+            "Write it with `python3 scripts/make_demo_job.py` and rebuild."
+        )
+    staged = _stage(DEMO_JOB, trials, job_dir=DEMO_DIR)
+    return staged, f"/jobs/{DEMO_JOB}"
+
+
+def default_folder() -> Path | None:
+    """The folder to open when none was named: ./jobs, else the current folder if it holds trials."""
+    if Path("jobs").is_dir():
+        return Path("jobs")
+    here = Path.cwd()
+    if _is_trial(here) or _is_job(here) or any(_is_job(d) for d in _subdirs(here)):
+        return Path(".")
+    return None
+
+
 def check_harbor() -> str:
     try:
         version = metadata.version("harbor")
@@ -207,12 +239,18 @@ def build_app(
     token: str,
     static_dir: Path | None = None,
     notes_dir: Path | None = None,
+    demo_job: str | None = None,
 ):
     """Harbor's viewer server for ``jobs_dir``, wrapped in the safety checks."""
     # Harbor's pricing route imports litellm, which by default downloads its
     # price table from the internet when first imported. This makes it use the
     # table bundled with the package, so the tool stays offline.
     os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
+    # Harbor lets other origins read its answers, with cookies, when this
+    # variable names them (for its own front-end development). This tool
+    # serves its own pages and no other origin has any business reading
+    # trials, so a value left in the environment is not passed on.
+    os.environ.pop("HARBOR_VIEWER_DEV_ORIGINS", None)
     from harbor.viewer import create_app
 
     static = STATIC_DIR if static_dir is None else static_dir
@@ -223,7 +261,7 @@ def build_app(
         )
     inner = create_app(jobs_dir, mode="jobs", static_dir=static)
     notes = NotesStore(notes_dir) if notes_dir is not None else None
-    return SafetyMiddleware(inner, token=token, port=port, index_html=static / "index.html", notes=notes)
+    return SafetyMiddleware(inner, token=token, port=port, index_html=static / "index.html", notes=notes, demo_job=demo_job)
 
 
 # Words that, as the first argument, mean a sharing command instead of a folder
@@ -234,85 +272,140 @@ SHARING_COMMANDS = ("login", "logout", "share", "shares")
 # review's results for trials on disk instead of starting the app.
 ANALYSIS_COMMANDS = ("failures", "flags", "files", "triage", "diff", "search")
 
+# Every word that is a command when it is the first argument.
+COMMANDS = (*SHARING_COMMANDS, *ANALYSIS_COMMANDS, "fetch", "guide")
+
+
+def command_of(arguments: list[str]) -> str | None:
+    """The command the first argument names, or None when it is a folder to review (or an option).
+
+    Only the bare word is a command. `./search`, `search/` or a full path is
+    always a folder, so a job or a download that happens to be called like a
+    command can still be opened.
+    """
+    first = arguments[0] if arguments else None
+    return first if first in COMMANDS else None
+
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else list(argv)
-    if arguments and arguments[0] in SHARING_COMMANDS:
+    command = command_of(arguments)
+    if command in SHARING_COMMANDS:
         from . import client
 
         return client.main(arguments)
-    if arguments and arguments[0] == "fetch":
+    if command == "fetch":
         from . import hub
 
         return hub.main(arguments[1:])
-    if arguments and arguments[0] in ANALYSIS_COMMANDS:
+    if command in ANALYSIS_COMMANDS:
         from . import analysis
 
         return analysis.main(arguments)
+    if command == "guide":
+        from . import guide
+
+        return guide.main(arguments[1:])
 
     parser = argparse.ArgumentParser(
         prog="trajectory-review",
-        description="Review Harbor trials on this machine. Nothing is uploaded.",
+        description=(
+            "Review Harbor trials on this computer, in an app that opens in your browser. "
+            "The app reads the folder you name and does not contact the network."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "To review something that is on Harbor Hub: "
-            "`trajectory-review fetch <address of the trial or job page>`. "
-            "For scripts (needs Node.js 18 or newer): "
-            "`trajectory-review failures|flags|files|triage|diff|search <folder> [--json]`. "
-            "Sharing is separate and only happens when asked for: "
-            "`trajectory-review login --server URL`, `trajectory-review share <folder>`, "
-            "`trajectory-review shares`, `trajectory-review logout`. "
-            "Each has its own --help."
+            "other commands (each has its own --help):\n"
+            "  `trajectory-review guide`\n"
+            "      print the getting-started guide and every command with an example\n"
+            "  `trajectory-review fetch <address of a trial or job page on Harbor Hub>`\n"
+            "      download it with Harbor's own command line, then open it (contacts Harbor Hub)\n"
+            "  `trajectory-review failures|flags|files|triage|diff|search <folder> [--json]`\n"
+            "      print what the app shows, for scripts (needs Node.js 18 or newer)\n"
+            "  `trajectory-review login --server URL`, `share <folder>`, `shares`, `logout`\n"
+            "      share a trial or a job as a link on a share server (uploads, only when run)\n"
+            "\n"
+            "A folder named like one of these commands is opened when given as ./name or as a full path:\n"
+            "`trajectory-review ./search`.\n"
+            "\n"
+            "In the app, press ? for help and use the Guide button to learn each feature."
         ),
     )
     parser.add_argument(
         "folder",
         nargs="?",
-        default="jobs",
-        help="a job folder, or a folder of job folders (default: ./jobs)",
+        help=(
+            "a trial folder, a job folder, or a folder of job folders "
+            "(default: ./jobs, or the current folder when it holds trials)"
+        ),
+    )
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="open the demo job instead of a folder: made-up trials for learning the tool",
     )
     parser.add_argument("--port", default="8090-8099", help="port or range (default: 8090-8099)")
     parser.add_argument("--no-open", action="store_true", help="do not open the browser")
     parser.add_argument(
         "--notes-dir",
-        help="where your notes and verdicts are saved (default: ~/.local/share/trajectory-review/notes)",
+        help="where your notes, verdicts and guide progress are saved (default: ~/.local/share/trajectory-review/notes)",
     )
     parser.add_argument(
         "--no-notes-store",
         action="store_true",
-        help="save nothing on disk; notes then live in the browser only",
+        help="save nothing on disk; notes, verdicts and guide progress then live in the browser only",
     )
     parser.add_argument("--version", action="version", version=f"trajectory-review {__version__}")
     args = parser.parse_args(arguments)
 
+    if args.demo and args.folder:
+        print("trajectory-review: --demo opens the demo job. Leave out the folder, or leave out --demo.", file=sys.stderr)
+        return 2
+    named: Path | None = None
+    if not args.demo:
+        named = Path(args.folder).expanduser() if args.folder else default_folder()
+        if named is None:
+            # Nothing was named and nothing is here to open: say how to start.
+            from .guide import getting_started
+
+            print(getting_started(Path.cwd()), file=sys.stderr, end="")
+            return 2
+
     try:
         harbor_version = check_harbor()
-        named = Path(args.folder).expanduser()
-        jobs_dir, first_page = resolve_jobs_dir(named)
+        jobs_dir, first_page = resolve_demo() if named is None else resolve_jobs_dir(named)
         port = pick_port(args.port)
         token = new_token()
         notes_dir = None
         if not args.no_notes_store:
             notes_dir = Path(args.notes_dir).expanduser() if args.notes_dir else default_notes_dir()
-        app = build_app(jobs_dir, port=port, token=token, notes_dir=notes_dir)
+        app = build_app(jobs_dir, port=port, token=token, notes_dir=notes_dir, demo_job=DEMO_JOB if named is None else None)
     except StartError as problem:
         print(f"trajectory-review: {problem}", file=sys.stderr)
         return 2
+    # Someone who has never saved a note, a verdict or a step of the guide is taken to be new.
+    new_here = named is not None and not (notes_dir or default_notes_dir()).exists()
 
     import uvicorn
 
     url = f"http://{HOST}:{port}{quote(first_page)}?{TOKEN_PARAM}={token}"
-    print(f"Reviewing {named.resolve()}", flush=True)
-    if first_page != "/":
-        print("  (only this folder is readable through the tool; files added to it after now are not picked up)")
-    print(f"  harbor {harbor_version}, read-only, this machine only", flush=True)
+    if named is None:
+        print("Reviewing the demo job: made-up trials for learning the tool. Nothing in it is a real run.", flush=True)
+    else:
+        print(f"Reviewing {named.resolve()}", flush=True)
+        if first_page != "/":
+            print("  (only this folder is readable through the tool; files added to it after now are not picked up)")
+    print(f"  harbor {harbor_version}, this machine only; trial folders are only read", flush=True)
     if notes_dir is not None:
-        print(f"  your notes and verdicts are saved in {notes_dir}", flush=True)
+        print(f"  your notes, verdicts and guide progress are saved in {notes_dir}", flush=True)
+    else:
+        print("  nothing is saved on disk (--no-notes-store); notes stay in the browser", flush=True)
 
     # The link is printed, and the browser opened, only once the server answers:
     # a link shown a moment too early opens on "connection refused".
     threading.Thread(
         target=announce_when_ready,
-        args=(port, url, not args.no_open),
+        args=(port, url, not args.no_open, new_here),
         daemon=True,
     ).start()
 
@@ -331,12 +424,18 @@ def wait_until_listening(port: int, timeout: float = 30.0) -> bool:
     return False
 
 
-def announce_when_ready(port: int, url: str, open_browser: bool) -> None:
+def announce_when_ready(port: int, url: str, open_browser: bool, new_here: bool = False) -> None:
+    from .guide import DEMO_HINT, HELP_HINT
+
     if not wait_until_listening(port):
         print("  The server did not start listening within 30 seconds.", file=sys.stderr, flush=True)
         return
     print(f"  Open: {url}")
-    print("  Stop with Ctrl+C.", flush=True)
+    print("  Stop with Ctrl+C.")
+    print(f"  {HELP_HINT}")
+    if new_here:
+        print(f"  {DEMO_HINT}")
+    sys.stdout.flush()
     if open_browser:
         webbrowser.open(url)
 

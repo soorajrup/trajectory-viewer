@@ -1,5 +1,7 @@
 import { formatStatus } from "~/lib/utils";
 import { REVIEW_ONLY } from "~/review/flags";
+// Review build: what a job with no trials says.
+import { NoTrialsHelp } from "~/review/empty-states";
 import { LaunchPromptButton } from "~/components/launch-prompt";
 import { RolloutsTable, useRolloutFilters } from "~/components/rollouts-table";
 import { ResourceControls } from "~/components/resource-controls";
@@ -633,6 +635,8 @@ export default function Job() {
           <JobEvalsWaffle jobName={jobName!} isRunning={!job?.finished_at} />
         </TabsContent>
         <TabsContent value="results" forceMount className="mt-0 flex flex-1 flex-col data-[state=inactive]:hidden">
+          {/* Review build: a job with no trials says what a job folder should hold and how to get one. */}
+          {job?.n_total_trials === 0 && <div className="p-4"><NoTrialsHelp jobName={jobName!} /></div>}
           <RolloutsTable
             jobName={jobName!}
             filterState={filterState}

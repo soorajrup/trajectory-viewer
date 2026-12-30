@@ -1,5 +1,7 @@
 import { rolloutPollInterval } from "~/lib/server-controls";
 import { REVIEW_ONLY } from "~/review/flags";
+// Review build: what a trial with no trajectory says.
+import { NoTrajectoryHelp } from "~/review/empty-states";
 import { FilesTab } from "~/review/files-tab";
 import { TrialReviewBar } from "~/review/review-bar";
 import { CollapsedRun, ReviewPanel, StepMarks } from "~/review/review-panel";
@@ -1922,6 +1924,8 @@ function TrajectoryViewer({
           <EmptyDescription>
             No ATIF trajectory found at {trialName}/{sourcePath}
           </EmptyDescription>
+          {/* Review build: what a trial without a trajectory still shows, and how to get the file. */}
+          {reviewTrial !== undefined && <NoTrajectoryHelp />}
         </EmptyHeader>
       </Empty>
     );

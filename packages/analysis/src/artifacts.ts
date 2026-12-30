@@ -7,6 +7,8 @@
  * be checked against the saved copy only when the manifest covers its path.
  */
 
+import { stripTrailingSlashes } from './util';
+
 export interface ArtifactManifestEntry {
   source: string;
   destination: string;
@@ -32,7 +34,7 @@ export function parseArtifactManifest(text: string | null | undefined): Artifact
   }
 }
 
-const trimSlash = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path);
+const trimSlash = (path: string) => (path.length > 1 ? stripTrailingSlashes(path) || '/' : path);
 
 /**
  * The path under the trial folder where `containerPath` was saved, or

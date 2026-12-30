@@ -1,0 +1,68 @@
+{
+  "id": "00000000-0000-4000-8000-00000000d109",
+  "task_name": "demo/rotate-logs",
+  "trial_name": "rotate-logs__Rn6BfQa",
+  "trial_uri": "file:///demo/demo-made-up-trials/rotate-logs__Rn6BfQa",
+  "task_id": {
+    "org": "demo",
+    "name": "rotate-logs",
+    "ref": "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+  },
+  "source": "demo/made-up-tasks",
+  "task_checksum": "9999999999999999999999999999999999999999",
+  "config": {
+    "task": {
+      "name": "demo/rotate-logs",
+      "source": "demo/made-up-tasks"
+    },
+    "trial_name": "rotate-logs__Rn6BfQa",
+    "trials_dir": "jobs/demo-made-up-trials",
+    "agent": {
+      "name": "terminus-2",
+      "model_name": "demo/demo-model-c"
+    },
+    "environment": {
+      "type": "docker"
+    },
+    "verifier": {},
+    "job_id": "00000000-0000-4000-8000-00000000d000"
+  },
+  "agent_info": {
+    "name": "terminus-2",
+    "version": "0.0.0-demo",
+    "model_info": {
+      "name": "demo-model-c",
+      "provider": "demo"
+    }
+  },
+  "agent_result": {
+    "n_input_tokens": 6700,
+    "n_cache_tokens": 0,
+    "n_output_tokens": 380,
+    "cost_usd": 0.009
+  },
+  "verifier_result": {
+    "rewards": {
+      "reward": 1.0
+    }
+  },
+  "exception_info": null,
+  "started_at": "2026-03-02T11:39:20.000Z",
+  "finished_at": "2026-03-02T11:41:00.000Z",
+  "environment_setup": {
+    "started_at": "2026-03-02T11:39:20.000Z",
+    "finished_at": "2026-03-02T11:39:45.000Z"
+  },
+  "agent_setup": {
+    "started_at": "2026-03-02T11:39:45.000Z",
+    "finished_at": "2026-03-02T11:40:00.000Z"
+  },
+  "agent_execution": {
+    "started_at": "2026-03-02T11:40:00.000Z",
+    "finished_at": "2026-03-02T11:40:48.000Z"
+  },
+  "verifier": {
+    "started_at": "2026-03-02T11:40:48.000Z",
+    "finished_at": "2026-03-02T11:41:00.000Z"
+  }
+}

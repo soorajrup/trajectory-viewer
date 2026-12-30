@@ -1,0 +1,66 @@
+{
+  "id": "00000000-0000-4000-8000-00000000d107",
+  "task_name": "demo/rotate-logs",
+  "trial_name": "rotate-logs__Tz8KqLs",
+  "trial_uri": "file:///demo/demo-made-up-trials/rotate-logs__Tz8KqLs",
+  "task_id": {
+    "org": "demo",
+    "name": "rotate-logs",
+    "ref": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+  },
+  "source": "demo/made-up-tasks",
+  "task_checksum": "7777777777777777777777777777777777777777",
+  "config": {
+    "task": {
+      "name": "demo/rotate-logs",
+      "source": "demo/made-up-tasks"
+    },
+    "trial_name": "rotate-logs__Tz8KqLs",
+    "trials_dir": "jobs/demo-made-up-trials",
+    "agent": {
+      "name": "claude-code",
+      "model_name": "demo/demo-model-b"
+    },
+    "environment": {
+      "type": "docker"
+    },
+    "verifier": {},
+    "job_id": "00000000-0000-4000-8000-00000000d000"
+  },
+  "agent_info": {
+    "name": "claude-code",
+    "version": "0.0.0-demo",
+    "model_info": {
+      "name": "demo-model-b",
+      "provider": "demo"
+    }
+  },
+  "agent_result": {
+    "n_input_tokens": 15700,
+    "n_cache_tokens": 13700,
+    "n_output_tokens": 430,
+    "cost_usd": 0.02
+  },
+  "verifier_result": null,
+  "exception_info": {
+    "exception_type": "AgentTimeoutError",
+    "exception_message": "Agent execution timed out after 900.0 seconds",
+    "exception_traceback": "Traceback (most recent call last):\n  (shortened for the demo)\nAgentTimeoutError: Agent execution timed out after 900.0 seconds\n",
+    "occurred_at": "2026-03-02T11:35:00.000Z"
+  },
+  "started_at": "2026-03-02T11:19:20.000Z",
+  "finished_at": "2026-03-02T11:35:00.000Z",
+  "environment_setup": {
+    "started_at": "2026-03-02T11:19:20.000Z",
+    "finished_at": "2026-03-02T11:19:45.000Z"
+  },
+  "agent_setup": {
+    "started_at": "2026-03-02T11:19:45.000Z",
+    "finished_at": "2026-03-02T11:20:00.000Z"
+  },
+  "agent_execution": {
+    "started_at": "2026-03-02T11:20:00.000Z",
+    "finished_at": "2026-03-02T11:35:00.000Z"
+  },
+  "verifier": null
+}

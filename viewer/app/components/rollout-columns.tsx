@@ -1,6 +1,8 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { RewardCell } from "~/components/reward-cell";
 import { FailureCell, FlagsCell } from "~/review/failure-cell";
+// Review build: the "?" beside the Failures and Flags column names.
+import { HelpLink } from "~/review/help-link";
 import { SortableHeader } from "~/components/ui/data-table";
 import type { TrialSummary } from "~/lib/types";
 import { formatCostUSD, formatStatus } from "~/lib/utils";
@@ -99,14 +101,14 @@ export const rolloutColumns: ColumnDef<TrialSummary>[] = [
   {
     // Review build: failed steps found in the trajectory. "n/a" when the agent records no exit status.
     id: "failures",
-    header: () => <div className="text-right">Failures</div>,
+    header: () => <div className="text-right">Failures <HelpLink section="counts" about="the Failures column" compact /></div>,
     enableSorting: false,
     cell: ({ row }) => <FailureCell row={row.original} />,
   },
   {
     // Review build: places to look found in the trajectory. "n/a" when the trial could not be checked.
     id: "flags",
-    header: () => <div className="text-right" title="Places to look, found by reading the trajectory. Each may be ordinary work.">Flags</div>,
+    header: () => <div className="text-right" title="Places to look, found by reading the trajectory. Each may be ordinary work.">Flags <HelpLink section="flags" about="the Flags column" compact /></div>,
     enableSorting: false,
     cell: ({ row }) => <FlagsCell row={row.original} />,
   },

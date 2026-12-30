@@ -21,7 +21,7 @@ function jsonErrorLine(text: string, error: unknown): number | undefined {
   if (lineColumn) return Number(lineColumn[1]);
   const position = /position (\d+)/.exec(message);
   if (position) return text.slice(0, Number(position[1])).split('\n').length;
-  if (/end of JSON input|Unterminated/i.test(message)) return text.replace(/\s+$/, '').split('\n').length;
+  if (/end of JSON input|Unterminated/i.test(message)) return text.trimEnd().split('\n').length;
   return undefined;
 }
 

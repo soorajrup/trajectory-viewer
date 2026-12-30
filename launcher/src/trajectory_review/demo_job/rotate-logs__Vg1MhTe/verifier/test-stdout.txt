@@ -1,0 +1,8 @@
+collected 3 items
+
+tests/run.sh::compresses_old_logs PASSED
+tests/run.sh::compresses_logs_exactly_n_days_old FAILED
+tests/run.sh::keeps_new_logs PASSED
+
+FAILED tests/run.sh::compresses_logs_exactly_n_days_old - week.log was not compressed
+1 failed, 2 passed in 0.08s

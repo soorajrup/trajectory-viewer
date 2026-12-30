@@ -27,7 +27,16 @@ packages = ["src/trajectory_review"]
 # The built web app is copied to src/trajectory_review/static by
 # scripts/build-preview.sh and is not kept in git. The same goes for
 # analysis_cli.mjs, the scriptable commands bundled by scripts/build-cli.sh.
-artifacts = ["src/trajectory_review/static/**", "src/trajectory_review/analysis_cli.mjs"]
+# The demo job (`--demo`, written by scripts/make_demo_job.py) and chapter one
+# of the guide are kept in git; they are named here so that the wheel carries
+# them whatever the ignore rules say (a demo trial has a folder called
+# "artifacts", for one).
+artifacts = [
+    "src/trajectory_review/static/**",
+    "src/trajectory_review/analysis_cli.mjs",
+    "src/trajectory_review/demo_job/**",
+    "src/trajectory_review/chapter_one.json",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

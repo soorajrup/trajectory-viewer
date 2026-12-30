@@ -1,0 +1,68 @@
+{
+  "id": "00000000-0000-4000-8000-00000000d104",
+  "task_name": "demo/fix-csv-totals",
+  "trial_name": "fix-csv-totals__Pb4GvNc",
+  "trial_uri": "file:///demo/demo-made-up-trials/fix-csv-totals__Pb4GvNc",
+  "task_id": {
+    "org": "demo",
+    "name": "fix-csv-totals",
+    "ref": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "source": "demo/made-up-tasks",
+  "task_checksum": "4444444444444444444444444444444444444444",
+  "config": {
+    "task": {
+      "name": "demo/fix-csv-totals",
+      "source": "demo/made-up-tasks"
+    },
+    "trial_name": "fix-csv-totals__Pb4GvNc",
+    "trials_dir": "jobs/demo-made-up-trials",
+    "agent": {
+      "name": "claude-code",
+      "model_name": "demo/demo-model-b"
+    },
+    "environment": {
+      "type": "docker"
+    },
+    "verifier": {},
+    "job_id": "00000000-0000-4000-8000-00000000d000"
+  },
+  "agent_info": {
+    "name": "claude-code",
+    "version": "0.0.0-demo",
+    "model_info": {
+      "name": "demo-model-b",
+      "provider": "demo"
+    }
+  },
+  "agent_result": {
+    "n_input_tokens": 32940,
+    "n_cache_tokens": 28440,
+    "n_output_tokens": 936,
+    "cost_usd": 0.036
+  },
+  "verifier_result": {
+    "rewards": {
+      "reward": 1.0
+    }
+  },
+  "exception_info": null,
+  "started_at": "2026-03-02T10:19:20.000Z",
+  "finished_at": "2026-03-02T10:21:24.000Z",
+  "environment_setup": {
+    "started_at": "2026-03-02T10:19:20.000Z",
+    "finished_at": "2026-03-02T10:19:45.000Z"
+  },
+  "agent_setup": {
+    "started_at": "2026-03-02T10:19:45.000Z",
+    "finished_at": "2026-03-02T10:20:00.000Z"
+  },
+  "agent_execution": {
+    "started_at": "2026-03-02T10:20:00.000Z",
+    "finished_at": "2026-03-02T10:21:12.000Z"
+  },
+  "verifier": {
+    "started_at": "2026-03-02T10:21:12.000Z",
+    "finished_at": "2026-03-02T10:21:24.000Z"
+  }
+}

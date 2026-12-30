@@ -39,6 +39,7 @@ import type { TrialSummary } from "~/lib/types";
 import { getJobUrl, getTrialUrl } from "~/lib/urls";
 import { cn } from "~/lib/utils";
 
+import { NoTrialsHelp } from "./empty-states";
 import { did } from "./events";
 import { PRODUCT_NAME } from "./flags";
 import { FLAG_TEXT_TONE, FLAG_TONE, FlagsHelp, worstSeverity } from "./integrity";
@@ -369,8 +370,8 @@ export default function Triage() {
     );
   } else if (rows.length === 0) {
     body = (
-      <div className="rounded-md border px-3 py-6 text-center text-sm text-muted-foreground" data-review-triage-empty>
-        This job has no trials.
+      <div data-review-triage-empty>
+        <NoTrialsHelp jobName={jobName} />
       </div>
     );
   } else {

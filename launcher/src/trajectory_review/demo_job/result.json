@@ -1,0 +1,77 @@
+{
+  "id": "00000000-0000-4000-8000-00000000d000",
+  "started_at": "2026-03-02T08:59:20.000Z",
+  "updated_at": "2026-03-02T11:41:00.000Z",
+  "finished_at": "2026-03-02T11:41:00.000Z",
+  "n_total_trials": 9,
+  "stats": {
+    "n_completed_trials": 9,
+    "n_errored_trials": 2,
+    "n_running_trials": 0,
+    "n_pending_trials": 0,
+    "n_cancelled_trials": 0,
+    "n_retries": 0,
+    "evals": {
+      "codex__demo-model-a__demo/made-up-tasks": {
+        "n_trials": 5,
+        "n_errors": 1,
+        "metrics": [],
+        "pass_at_k": {},
+        "reward_stats": {
+          "reward": {
+            "0.0": [
+              "fix-csv-totals__Fq3LmWd",
+              "rotate-logs__Vg1MhTe"
+            ],
+            "1.0": [
+              "fix-csv-totals__Hc7RpZa",
+              "fix-csv-totals__Kd9TnBv",
+              "fix-csv-totals__Wm2XsYe"
+            ]
+          }
+        },
+        "exception_stats": {
+          "EnvironmentStartTimeoutError": [
+            "rotate-logs__Jx5DcHu"
+          ]
+        }
+      },
+      "claude-code__demo-model-b__demo/made-up-tasks": {
+        "n_trials": 1,
+        "n_errors": 1,
+        "metrics": [],
+        "pass_at_k": {},
+        "reward_stats": {
+          "reward": {
+            "1.0": [
+              "fix-csv-totals__Pb4GvNc"
+            ]
+          }
+        },
+        "exception_stats": {
+          "AgentTimeoutError": [
+            "rotate-logs__Tz8KqLs"
+          ]
+        }
+      },
+      "terminus-2__demo-model-c__demo/made-up-tasks": {
+        "n_trials": 1,
+        "n_errors": 0,
+        "metrics": [],
+        "pass_at_k": {},
+        "reward_stats": {
+          "reward": {
+            "1.0": [
+              "rotate-logs__Rn6BfQa"
+            ]
+          }
+        },
+        "exception_stats": {}
+      }
+    },
+    "n_input_tokens": 218540,
+    "n_cache_tokens": 178140,
+    "n_output_tokens": 6866,
+    "cost_usd": 0.209
+  }
+}

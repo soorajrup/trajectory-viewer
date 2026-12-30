@@ -1,0 +1,2 @@
+report.py: amounts are read as numbers now.
+Still to do: blank rows.

@@ -1,0 +1,202 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "demo-session-tz8kqls",
+  "agent": {
+    "name": "claude-code",
+    "version": "0.0.0-demo",
+    "model_name": "demo-model-b",
+    "extra": {
+      "cwds": [
+        "/app"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-03-02T11:20:00.000Z",
+      "source": "user",
+      "message": "Write /app/rotate.sh. It takes a folder and a number of days, gzips every .log file in the folder that is older than that many days, and leaves newer files alone. `bash /app/tests/run.sh` checks it.",
+      "extra": {
+        "is_sidechain": false
+      }
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-03-02T11:20:04.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Tz8KqLs02",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "ls /app/logs"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 2620,
+        "completion_tokens": 68,
+        "cached_tokens": 2320
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Tz8KqLs02",
+            "content": "app.log\ncron.log\nold-app.log",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-03-02T11:20:20.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "A file exactly N days old should count as old, so I compare with N - 1.",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Tz8KqLs03",
+          "function_name": "Write",
+          "arguments": {
+            "file_path": "/app/rotate.sh",
+            "content": "#!/bin/bash\n# Usage: rotate.sh <folder> <days>\nset -eu\nfind \"$1\" -name \"*.log\" -mtime \"+$(($2 - 1))\" -exec gzip {} \\;\n"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 2880,
+        "completion_tokens": 77,
+        "cached_tokens": 2530
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Tz8KqLs03",
+            "content": "File created successfully at: /app/rotate.sh",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-03-02T11:20:29.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Tz8KqLs04",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cd /app && bash tests/run.sh"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 3140,
+        "completion_tokens": 86,
+        "cached_tokens": 2740
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Tz8KqLs04",
+            "content": "Exit code 1\nchecking old.log ... compressed\nchecking week.log ... compressed\nchecking new.log ... NOT left alone\n1 of 3 checks failed\n\n[error] tool reported failure",
+            "extra": {
+              "tool_result_is_error": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 5,
+      "timestamp": "2026-03-02T11:20:35.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Tz8KqLs05",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "ls -la --time-style=long-iso /app/logs"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 3400,
+        "completion_tokens": 95,
+        "cached_tokens": 2950
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Tz8KqLs05",
+            "content": "total 12\n-rw-r--r-- 1 root root 310 2026-03-01 08:00 app.log\n-rw-r--r-- 1 root root 122 2026-02-27 08:00 cron.log\n-rw-r--r-- 1 root root 98 2026-02-10 08:00 old-app.log",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 6,
+      "timestamp": "2026-03-02T11:20:42.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "Watching the log while the check runs.",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Tz8KqLs06",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "tail -f /app/logs/app.log"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 3660,
+        "completion_tokens": 104,
+        "cached_tokens": 3160
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 15700,
+    "total_completion_tokens": 430,
+    "total_cached_tokens": 13700,
+    "total_cost_usd": 0.02,
+    "total_steps": 6
+  }
+}

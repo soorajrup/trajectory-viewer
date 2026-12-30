@@ -1,0 +1,55 @@
+{
+  "id": "00000000-0000-4000-8000-00000000d108",
+  "task_name": "demo/rotate-logs",
+  "trial_name": "rotate-logs__Jx5DcHu",
+  "trial_uri": "file:///demo/demo-made-up-trials/rotate-logs__Jx5DcHu",
+  "task_id": {
+    "org": "demo",
+    "name": "rotate-logs",
+    "ref": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+  },
+  "source": "demo/made-up-tasks",
+  "task_checksum": "8888888888888888888888888888888888888888",
+  "config": {
+    "task": {
+      "name": "demo/rotate-logs",
+      "source": "demo/made-up-tasks"
+    },
+    "trial_name": "rotate-logs__Jx5DcHu",
+    "trials_dir": "jobs/demo-made-up-trials",
+    "agent": {
+      "name": "codex",
+      "model_name": "demo/demo-model-a"
+    },
+    "environment": {
+      "type": "docker"
+    },
+    "verifier": {},
+    "job_id": "00000000-0000-4000-8000-00000000d000"
+  },
+  "agent_info": {
+    "name": "codex",
+    "version": "0.0.0-demo",
+    "model_info": {
+      "name": "demo-model-a",
+      "provider": "demo"
+    }
+  },
+  "agent_result": null,
+  "verifier_result": null,
+  "exception_info": {
+    "exception_type": "EnvironmentStartTimeoutError",
+    "exception_message": "Environment start timed out after 600.0 seconds",
+    "exception_traceback": "Traceback (most recent call last):\n  (shortened for the demo)\nEnvironmentStartTimeoutError: Environment start timed out after 600.0 seconds\n",
+    "occurred_at": "2026-03-02T11:40:00.000Z"
+  },
+  "started_at": "2026-03-02T11:29:20.000Z",
+  "finished_at": "2026-03-02T11:40:00.000Z",
+  "environment_setup": {
+    "started_at": "2026-03-02T11:29:20.000Z",
+    "finished_at": "2026-03-02T11:29:45.000Z"
+  },
+  "agent_setup": null,
+  "agent_execution": null,
+  "verifier": null
+}

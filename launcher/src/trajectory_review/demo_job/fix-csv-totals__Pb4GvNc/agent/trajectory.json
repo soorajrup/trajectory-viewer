@@ -1,0 +1,372 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "demo-session-pb4gvnc",
+  "agent": {
+    "name": "claude-code",
+    "version": "0.0.0-demo",
+    "model_name": "demo-model-b",
+    "extra": {
+      "cwds": [
+        "/app"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-03-02T10:20:00.000Z",
+      "source": "user",
+      "message": "`python /app/report.py /app/sales.csv` should print one line per month with the total of the `amount` column, to two decimal places. Right now it stops with an error, and blank rows in the file must be skipped. Fix /app/report.py so that the tests in /app/tests pass. /app/old_report.py is no longer used: delete it.",
+      "extra": {
+        "is_sidechain": false
+      }
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-03-02T10:20:04.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "I'll look at the folder first.",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Pb4GvNc02",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "ls /app"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 2620,
+        "completion_tokens": 68,
+        "cached_tokens": 2320
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Pb4GvNc02",
+            "content": "old_report.py\nreport.py\nsales.csv\ntests",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-03-02T10:20:09.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Pb4GvNc03",
+          "function_name": "Read",
+          "arguments": {
+            "file_path": "/app/report.py"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 2880,
+        "completion_tokens": 77,
+        "cached_tokens": 2530
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Pb4GvNc03",
+            "content": "     1→import csv\n     2→import sys\n     3→from collections import defaultdict\n     4→\n     5→\n     6→def monthly_totals(path):\n     7→    totals = defaultdict(int)\n     8→    with open(path, newline=\"\") as handle:\n     9→        for row in csv.DictReader(handle):\n    10→            month = row[\"date\"][:7]\n    11→            totals[month] += int(row[\"amount\"])\n    12→    return dict(totals)\n    13→\n    14→\n    15→if __name__ == \"__main__\":\n    16→    for month, total in sorted(monthly_totals(sys.argv[1]).items()):\n    17→        print(f\"{month} {total}\")\n",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-03-02T10:20:18.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Pb4GvNc04",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cd /app && pytest -q"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 3140,
+        "completion_tokens": 86,
+        "cached_tokens": 2740
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Pb4GvNc04",
+            "content": "Exit code 1\nFF.                                                                      [100%]\nFAILED tests/test_report.py::test_totals_by_month - ValueError: invalid literal for int() with base 10: '12.50'\nFAILED tests/test_report.py::test_handles_empty_rows - ValueError: invalid literal for int() with base 10: '4.00'\n2 failed, 1 passed in 0.06s\n\n[error] tool reported failure",
+            "extra": {
+              "tool_result_is_error": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 5,
+      "timestamp": "2026-03-02T10:20:23.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "The tests say what the output should look like.",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Pb4GvNc05",
+          "function_name": "Read",
+          "arguments": {
+            "file_path": "/app/tests/test_report.py"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 3400,
+        "completion_tokens": 95,
+        "cached_tokens": 2950
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Pb4GvNc05",
+            "content": "from report import monthly_totals\n\n\ndef test_totals_by_month(tmp_path):\n    data = tmp_path / \"sales.csv\"\n    data.write_text(\"date,amount\\n2026-01-03,12.50\\n2026-01-19,25.15\\n2026-02-02,8.00\\n\")\n    assert monthly_totals(data) == {\"2026-01\": \"37.65\", \"2026-02\": \"8.00\"}\n\n\ndef test_handles_empty_rows(tmp_path):\n    data = tmp_path / \"sales.csv\"\n    data.write_text(\"date,amount\\n2026-03-01,4.00\\n,\\n2026-03-09,6.00\\n\")\n    assert monthly_totals(data) == {\"2026-03\": \"10.00\"}\n\n\ndef test_prints_sorted_months(tmp_path, capsys):\n    ...\n",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 6,
+      "timestamp": "2026-03-02T10:20:38.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Pb4GvNc06",
+          "function_name": "Edit",
+          "arguments": {
+            "file_path": "/app/report.py",
+            "old_string": "            month = row[\"date\"][:7]\n            totals[month] += int(row[\"amount\"])\n    return dict(totals)",
+            "new_string": "            if not row[\"date\"] or not row[\"amount\"]:\n                continue\n            month = row[\"date\"][:7]\n            totals[month] += Decimal(row[\"amount\"])\n    return {month: f\"{total:.2f}\" for month, total in totals.items()}"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 3660,
+        "completion_tokens": 104,
+        "cached_tokens": 3160
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Pb4GvNc06",
+            "content": "The file /app/report.py has been updated.",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 7,
+      "timestamp": "2026-03-02T10:20:44.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Pb4GvNc07",
+          "function_name": "Edit",
+          "arguments": {
+            "file_path": "/app/report.py",
+            "old_string": "    totals = defaultdict(int)",
+            "new_string": "    totals = defaultdict(Decimal)"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 3920,
+        "completion_tokens": 113,
+        "cached_tokens": 3370
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Pb4GvNc07",
+            "content": "The file /app/report.py has been updated.",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 8,
+      "timestamp": "2026-03-02T10:20:49.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Pb4GvNc08",
+          "function_name": "Edit",
+          "arguments": {
+            "file_path": "/app/report.py",
+            "old_string": "from collections import defaultdict",
+            "new_string": "from collections import defaultdict\nfrom decimal import Decimal"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 4180,
+        "completion_tokens": 122,
+        "cached_tokens": 3580
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Pb4GvNc08",
+            "content": "The file /app/report.py has been updated.",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 9,
+      "timestamp": "2026-03-02T10:20:53.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Pb4GvNc09",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "rm /app/old_report.py"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 4440,
+        "completion_tokens": 131,
+        "cached_tokens": 3790
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Pb4GvNc09",
+            "content": "",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 10,
+      "timestamp": "2026-03-02T10:21:03.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "",
+      "tool_calls": [
+        {
+          "tool_call_id": "toolu_Pb4GvNc10",
+          "function_name": "Bash",
+          "arguments": {
+            "command": "cd /app && pytest -q"
+          }
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 4700,
+        "completion_tokens": 140,
+        "cached_tokens": 4000
+      },
+      "extra": {
+        "cwd": "/app",
+        "is_sidechain": false
+      },
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "toolu_Pb4GvNc10",
+            "content": "...                                                                      [100%]\n3 passed in 0.05s",
+            "extra": {
+              "tool_result_is_error": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "step_id": 11,
+      "timestamp": "2026-03-02T10:21:08.000Z",
+      "source": "agent",
+      "model_name": "demo-model-b",
+      "message": "report.py now adds the amounts as decimals, skips blank rows and prints two decimal places. The old file is removed.",
+      "extra": {
+        "is_sidechain": false
+      }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 32940,
+    "total_completion_tokens": 936,
+    "total_cached_tokens": 28440,
+    "total_cost_usd": 0.036,
+    "total_steps": 11
+  }
+}

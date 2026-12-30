@@ -1,0 +1,26 @@
+{
+  "results": {
+    "tool": {
+      "name": "pytest"
+    },
+    "summary": {
+      "tests": 3,
+      "passed": 3,
+      "failed": 0
+    },
+    "tests": [
+      {
+        "name": "tests/test_report.py::test_totals_by_month",
+        "status": "passed"
+      },
+      {
+        "name": "tests/test_report.py::test_handles_empty_rows",
+        "status": "passed"
+      },
+      {
+        "name": "tests/test_report.py::test_prints_sorted_months",
+        "status": "passed"
+      }
+    ]
+  }
+}

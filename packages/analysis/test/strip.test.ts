@@ -106,12 +106,15 @@ describe('buildStrip: one test per case', () => {
 });
 
 describe('verdict and verifier excerpt', () => {
-  it('calls a pass only for reward 1, as a number or as the single key "reward"', () => {
+  it('calls a pass only for reward 1, as a number or under the key "reward"', () => {
     expect(verdictOf({ reward: 1 })).toEqual({ kind: 'passed', reward: 1 });
     expect(verdictOf({ reward: { reward: 1 } })).toEqual({ kind: 'passed', reward: 1 });
     expect(verdictOf({ reward: 0 })).toEqual({ kind: 'failed', reward: 0 });
     expect(verdictOf({ reward: { reward: 0 } })).toEqual({ kind: 'failed', reward: 0 });
-    expect(verdictOf({ reward: { reward: 1, other: 1 } }).kind).toBe('no-verdict');
+    // Harbor's own list reads the value named `reward`; other named values ride along and do not change the call.
+    expect(verdictOf({ reward: { reward: 1, style: 0.2 } })).toEqual({ kind: 'passed', reward: 1, others: { style: 0.2 } });
+    expect(verdictOf({ reward: { style: 1, reward: 0 } })).toEqual({ kind: 'failed', reward: 0, others: { style: 1 } });
+    expect(verdictOf({ reward: { reward: 0.5, style: 1 } })).toEqual({ kind: 'no-verdict', values: { reward: 0.5, style: 1 } });
     expect(verdictOf({ reward: { accuracy: 1 } }).kind).toBe('no-verdict');
     expect(verdictOf({ reward: 0.99 }).kind).toBe('no-verdict');
     expect(verdictOf({ reward: null })).toEqual({ kind: 'no-verdict', values: null });

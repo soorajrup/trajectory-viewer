@@ -1,0 +1,27 @@
+{
+  "results": {
+    "tool": {
+      "name": "pytest"
+    },
+    "summary": {
+      "tests": 3,
+      "passed": 2,
+      "failed": 1
+    },
+    "tests": [
+      {
+        "name": "tests/run.sh::compresses_old_logs",
+        "status": "passed"
+      },
+      {
+        "name": "tests/run.sh::compresses_logs_exactly_n_days_old",
+        "status": "failed",
+        "message": "week.log was not compressed"
+      },
+      {
+        "name": "tests/run.sh::keeps_new_logs",
+        "status": "passed"
+      }
+    ]
+  }
+}

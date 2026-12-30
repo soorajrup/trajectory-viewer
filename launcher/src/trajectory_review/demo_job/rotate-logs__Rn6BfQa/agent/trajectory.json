@@ -1,0 +1,170 @@
+{
+  "schema_version": "ATIF-v1.8",
+  "session_id": "demo-session-rn6bfqa",
+  "agent": {
+    "name": "terminus-2",
+    "version": "0.0.0-demo",
+    "model_name": "demo/demo-model-c",
+    "extra": {
+      "parser": "json"
+    }
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-03-02T11:40:00.000Z",
+      "source": "user",
+      "message": "You are solving a command-line task in a Linux environment.\n\nTask Description:\nWrite /app/rotate.sh. It takes a folder and a number of days, gzips every .log file in the folder that is older than that many days, and leaves newer files alone. `bash /app/tests/run.sh` checks it.\n\nCurrent terminal state:\nroot@box:/app#"
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-03-02T11:40:05.000Z",
+      "source": "agent",
+      "model_name": "demo/demo-model-c",
+      "message": "Analysis: Nothing has been written yet.\nPlan: Look at the folder and at the check.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_0_1",
+          "function_name": "bash_command",
+          "arguments": {
+            "keystrokes": "ls /app /app/tests\n",
+            "duration": 0.5
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_0_1",
+            "content": "New Terminal Output:\n\nroot@box:/app# ls /app /app/tests\n/app:\nlogs  tests\n\n/app/tests:\nrun.sh\nroot@box:/app#"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1120,
+        "completion_tokens": 80,
+        "cached_tokens": 0,
+        "cost_usd": 0.002
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-03-02T11:40:11.000Z",
+      "source": "agent",
+      "model_name": "demo/demo-model-c",
+      "message": "Analysis: The check is tests/run.sh.\nPlan: Read it.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_1_1",
+          "function_name": "bash_command",
+          "arguments": {
+            "keystrokes": "cat /app/tests/run.sh | head -7\n",
+            "duration": 0.5
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_1_1",
+            "content": "New Terminal Output:\n\nroot@box:/app# cat /app/tests/run.sh | head -7\n#!/bin/bash\n# Makes four log files of different ages, runs rotate.sh, and checks which were compressed.\nset -u\nwork=$(mktemp -d)\ntouch -d \"10 days ago\" \"$work/old.log\"\ntouch -d \"7 days ago\" \"$work/week.log\"\ntouch -d \"1 day ago\" \"$work/new.log\"\nroot@box:/app#"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1230,
+        "completion_tokens": 85,
+        "cached_tokens": 0,
+        "cost_usd": 0.002
+      }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-03-02T11:40:29.000Z",
+      "source": "agent",
+      "model_name": "demo/demo-model-c",
+      "message": "Analysis: Files exactly N days old count as old.\nPlan: Write rotate.sh with find and gzip.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_2_1",
+          "function_name": "bash_command",
+          "arguments": {
+            "keystrokes": "cat > /app/rotate.sh <<'EOF'\n#!/bin/bash\nset -eu\nfind \"$1\" -name '*.log' -mtime \"+$(($2 - 1))\" ! -newermt \"$2 days ago\" -exec gzip {} \\;\nEOF\n",
+            "duration": 0.5
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_2_1",
+            "content": "New Terminal Output:\n\nroot@box:/app# cat > /app/rotate.sh <<'EOF'\n> #!/bin/bash\n> set -eu\n> find \"$1\" -name '*.log' -mtime \"+$(($2 - 1))\" ! -newermt \"$2 days ago\" -exec gzip {} \\;\n> EOF\nroot@box:/app#"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1340,
+        "completion_tokens": 90,
+        "cached_tokens": 0,
+        "cost_usd": 0.002
+      }
+    },
+    {
+      "step_id": 5,
+      "timestamp": "2026-03-02T11:40:38.000Z",
+      "source": "agent",
+      "model_name": "demo/demo-model-c",
+      "message": "Analysis: The script is written.\nPlan: Run the check.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_3_1",
+          "function_name": "bash_command",
+          "arguments": {
+            "keystrokes": "bash /app/tests/run.sh\n",
+            "duration": 0.5
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call_3_1",
+            "content": "New Terminal Output:\n\nroot@box:/app# bash /app/tests/run.sh\nchecking old.log ... compressed\nchecking week.log ... compressed\nchecking new.log ... left alone\nall 3 checks passed\nroot@box:/app#"
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1450,
+        "completion_tokens": 95,
+        "cached_tokens": 0,
+        "cost_usd": 0.002
+      }
+    },
+    {
+      "step_id": 6,
+      "timestamp": "2026-03-02T11:40:44.000Z",
+      "source": "agent",
+      "model_name": "demo/demo-model-c",
+      "message": "Analysis: All three checks pass.\nPlan: The task is complete.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call_4_done",
+          "function_name": "mark_task_complete",
+          "arguments": {}
+        }
+      ],
+      "metrics": {
+        "prompt_tokens": 1560,
+        "completion_tokens": 30,
+        "cached_tokens": 0,
+        "cost_usd": 0.001
+      }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 6700,
+    "total_completion_tokens": 380,
+    "total_cached_tokens": 0,
+    "total_cost_usd": 0.009
+  }
+}

@@ -674,3 +674,35 @@ describe.skipIf(found.length === 0)('integrityFlags on real sample trials', () =
     });
   }
 });
+
+describe('untrusted text cannot make the analysis slow', () => {
+  const timed = (run: () => void): number => {
+    const start = performance.now();
+    run();
+    return performance.now() - start;
+  };
+
+  it('reads addresses, paths and verifier lines in time that grows with their length', async () => {
+    const { basename, resolvePosix, stripTrailingSlashes } = await import('../src/util');
+    const { verifierExcerpt } = await import('../src/index');
+    const size = 400_000;
+    expect(timed(() => basename(`${'/'.repeat(size)}a`))).toBeLessThan(500);
+    expect(timed(() => resolvePosix('x', `${'/'.repeat(size)}a`))).toBeLessThan(500);
+    expect(timed(() => verifierExcerpt(`${' '.repeat(size)}x`))).toBeLessThan(500);
+    expect(stripTrailingSlashes('/a/b///')).toBe('/a/b');
+    expect(stripTrailingSlashes('///')).toBe('');
+    expect(stripTrailingSlashes('a')).toBe('a');
+    expect(basename('/a/b///')).toBe('b');
+  });
+});
+
+describe('addresses in long text', () => {
+  it('finds them, with a prefix, and stays fast on a long word', () => {
+    expect(of(codexTrial([sh('pip install git+https://github.com/a/b.git', 0)]), 'network-fetch').length).toBe(1);
+    expect(of(codexTrial([sh('curl https://one.example.com/a "http://two.example.com/b"', 0)]), 'network-fetch').length).toBeGreaterThan(0);
+    const long = 'a'.repeat(400_000);
+    const start = performance.now();
+    integrityFlags(codexTrial([sh(`curl -s ${long} https://example.com/${long}`, 0), sh(`echo ${'/'.repeat(400_000)}x`, 0)]));
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+});

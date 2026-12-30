@@ -10,7 +10,9 @@ send requests to a local port. This middleware closes that gap:
   gets it once, in the link the launcher opens, and keeps it as a cookie that
   is never sent with requests started by another site.
 - Read-only: only GET and HEAD are served. Harbor's server can also start jobs,
-  upload and delete; a review tool needs none of that.
+  upload and delete; a review tool needs none of that. The one exception is
+  saving the reviewer's own notes, verdicts and preferences, which go to the
+  notes folder (notes_store.py) and never into a trial folder.
 - Local only: Harbor's server has routes that contact Harbor's platform or a
   model provider (sign-in status, uploads, starting jobs, model-written
   summaries). Those are refused here, so the promise that nothing leaves the
@@ -201,9 +203,12 @@ class SafetyMiddleware:
         port: int,
         index_html: Path | None = None,
         notes: "notes_store.NotesStore | None" = None,
+        demo_job: str | None = None,
     ) -> None:
         self.app = app
         self.notes = notes
+        # Set when the tool was started with --demo: the page is told, so it can say the trials are made up.
+        self.demo_job = demo_job
         self.token = token
         self.cookie = cookie_name(port)
         self.allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -238,8 +243,9 @@ class SafetyMiddleware:
             await _plain(send, 403, "Refused: this server answers only its own local address.")
             return
 
-        # Read-only, with one exception: saving the reviewer's own notes, which
-        # go to the notes folder and never into a trial folder (notes_store.py).
+        # Read-only, with one exception: saving the reviewer's own notes and
+        # preferences, which go to the notes folder and never into a trial
+        # folder (notes_store.py).
         if scope["method"] not in ("GET", "HEAD") and not (
             self.notes is not None and notes_store.is_notes_write(scope["method"], scope["path"])
         ):
@@ -291,7 +297,7 @@ class SafetyMiddleware:
 
         path = scope["path"]
         if path.startswith("/review-api/"):
-            status, body = await notes_store.handle(self.notes, scope, receive, headers, self.allowed_hosts)
+            status, body = await notes_store.handle(self.notes, scope, receive, headers, self.allowed_hosts, demo_job=self.demo_job)
             await _body(send, status, body, b"application/json")
             return
         if path == "/api/auth/status":

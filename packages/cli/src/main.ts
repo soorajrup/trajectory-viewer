@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { DEFAULT_SEARCH_LIMIT, DEFAULT_TAIL_LIMIT, diff, failures, files, flags, search, triage } from './commands';
 import type { Outcome } from './commands';
-import { COLOUR, PLAIN, diffText, failuresText, filesText, flagsText, searchText, triageText } from './text';
+import { COLOUR, PLAIN, diffText, failuresText, filesText, flagsText, forTerminal, searchText, triageText } from './text';
 import type { Style } from './text';
 
 declare const __TRAJECTORY_REVIEW_VERSION__: string | undefined;
@@ -181,15 +181,16 @@ export function run(argv: readonly string[], io: Io): number {
     }
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
-    io.err(`trajectory-review ${command}: ${error.message}\nSee \`trajectory-review ${command} --help\`.`);
+    io.err(forTerminal(`trajectory-review ${command}: ${error.message}\nSee \`trajectory-review ${command} --help\`.`));
     return EXIT_USAGE;
   }
 
   if (json) {
     io.out(JSON.stringify({ schema: `trajectory-review/${command}@1`, generatedBy, results: outcome.results, errors: outcome.errors }, null, 2));
   } else {
-    if (lines.length > 0) io.out(lines.join('\n'));
-    for (const error of outcome.errors) io.err(`trajectory-review ${command}: ${error.path}: ${error.message}`);
+    // Text for a terminal: nothing from a trial may act as a control sequence there.
+    if (lines.length > 0) io.out(forTerminal(lines.join('\n')));
+    for (const error of outcome.errors) io.err(forTerminal(`trajectory-review ${command}: ${error.path}: ${error.message}`));
   }
   if (outcome.refusal !== undefined) return EXIT_USAGE;
   return outcome.errors.length > 0 ? EXIT_UNREAD : EXIT_OK;

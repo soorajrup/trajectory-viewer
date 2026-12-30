@@ -757,7 +757,44 @@ function pytestLeavesTestsOut(part: Part): boolean {
 // network-fetch
 // ---------------------------------------------------------------------------
 
-const URL_IN_TEXT = /(?:[a-z][a-z0-9.]*\+)?(?:https?|ftp|ssh|git):\/\/[^\s'"<>)\]]+/gi;
+/**
+ * The addresses written in a piece of text: `https://…`, `ftp://…`, `ssh://…`,
+ * `git://…`, with a prefix such as `git+` kept.
+ *
+ * Found by looking for `://` and reading outwards from it, not by one
+ * pattern over the whole text: a pattern that may start at every letter takes
+ * time that grows with the square of the length on a long word, and this
+ * text comes from the trial.
+ */
+const URL_SCHEME_BEFORE = /(?:https?|ftp|ssh|git)$/i;
+const URL_PREFIX_BEFORE = /[a-z][a-z0-9.]*\+$/i;
+const URL_STOP = new Set([' ', '\t', '\n', '\r', '\v', '\f', "'", '"', '<', '>', ')', ']']);
+
+function urlsIn(text: string): string[] {
+  const found: string[] = [];
+  let from = 0;
+  for (;;) {
+    const at = text.indexOf('://', from);
+    if (at === -1) break;
+    from = at + 3;
+    const scheme = URL_SCHEME_BEFORE.exec(text.slice(Math.max(0, at - 5), at));
+    if (!scheme) continue;
+    let start = at - scheme[0].length;
+    // A prefix such as `git+` or `svn+`: looked for in a short window only.
+    const prefix = URL_PREFIX_BEFORE.exec(text.slice(Math.max(0, start - 32), start));
+    if (prefix) start -= prefix[0].length;
+    let end = at + 3;
+    while (end < text.length) {
+      const char = text[end] as string;
+      if (URL_STOP.has(char) || /\s/.test(char)) break;
+      end += 1;
+    }
+    if (end === at + 3) continue;
+    found.push(text.slice(start, end));
+    from = end;
+  }
+  return found;
+}
 
 const CURL_VALUE_FLAGS = ['-o', '--output', '-H', '--header', '-d', '--data', '--data-raw', '--data-binary', '--data-urlencode', '--json', '-X', '--request', '-A', '--user-agent', '-e', '--referer', '-u', '--user', '-F', '--form', '-b', '--cookie', '-c', '--cookie-jar', '-w', '--write-out', '--retry', '--retry-delay', '-m', '--max-time', '--connect-timeout', '-T', '--upload-file', '-x', '--proxy', '--cacert', '--cert', '--key', '-K', '--config', '--resolve', '--limit-rate', '-r', '--range', '--output-dir', '-z'];
 const WGET_VALUE_FLAGS = ['-O', '--output-document', '-P', '--directory-prefix', '-o', '--output-file', '-a', '-t', '--tries', '-T', '--timeout', '--header', '--user', '--password', '-U', '--user-agent', '--post-data', '--post-file', '-e', '-i', '--input-file', '-w', '--wait', '--limit-rate', '-Q', '-l', '--level', '-A', '-R', '-D', '-X', '-I', '--cut-dirs'];
@@ -868,8 +905,8 @@ function shellFetches(part: Part): string[] {
 
 function urlHosts(text: string): string[] {
   const hosts: string[] = [];
-  for (const match of text.matchAll(URL_IN_TEXT)) {
-    const host = hostOf(match[0]);
+  for (const url of urlsIn(text)) {
+    const host = hostOf(url);
     if (host !== undefined && !hosts.includes(host)) hosts.push(host);
   }
   return hosts;

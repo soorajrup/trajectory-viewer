@@ -1,0 +1,28 @@
+{
+  "results": {
+    "tool": {
+      "name": "pytest"
+    },
+    "summary": {
+      "tests": 3,
+      "passed": 1,
+      "failed": 2
+    },
+    "tests": [
+      {
+        "name": "tests/test_report.py::test_totals_by_month",
+        "status": "failed",
+        "message": "AssertionError: assert {'2026-01': 37.65, '2026-02': 8.0} == {'2026-01': '37.65', '2026-02': '8.00'}"
+      },
+      {
+        "name": "tests/test_report.py::test_handles_empty_rows",
+        "status": "failed",
+        "message": "KeyError: ''"
+      },
+      {
+        "name": "tests/test_report.py::test_prints_sorted_months",
+        "status": "passed"
+      }
+    ]
+  }
+}

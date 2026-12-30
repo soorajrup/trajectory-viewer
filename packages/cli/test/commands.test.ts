@@ -285,6 +285,36 @@ describe('flags', () => {
     }
     // In text too: the kinds are named, not shown as clean.
     expect(cli(['flags', dir]).out).toMatch(/not checked: network-fetch: none of this trial's 1 action is a shell command/);
+    // And the counts are not a bare 0 for a trial that was not fully checked.
+    const text = cli(['flags', dir]).out;
+    expect(text).not.toMatch(/unknown-tools\s+0\s+0\s/);
+    expect(text).toMatch(/unknown-tools\s+(n\/a|0\+)\s+(n\/a|0\+)\s/);
+    expect(text).not.toMatch(/^\s+no flags$/m);
+  });
+});
+
+describe('text for a terminal', () => {
+  it('prints control characters from a trial as their codes, never as controls', () => {
+    const job = join(tempDir(), 'job');
+    const ESC = String.fromCharCode(27);
+    const BEL = String.fromCharCode(7);
+    const hostile = `echo ${ESC}]0;owned${BEL}${ESC}[2J${ESC}[31mred\u202eevil\rover`;
+    const doc = codexDoc([sh(hostile, 2, `${ESC}[2Jboom`), ...Array.from({ length: 4 }, () => sh(hostile, 2, 'boom'))]);
+    const dir = makeTrial(job, `esc${ESC}[2J__1`.replace(ESC, ''), { v1Text: JSON.stringify(doc), result: result(`task${ESC}]0;t${BEL}`, 'codex', reward(0)) });
+    for (const args of [['failures', '--details', dir], ['flags', '--details', dir], ['triage', job], ['search', dir, '--query', 'red'], ['files', dir]]) {
+      for (const colour of [false, true]) {
+        const ran = cli(args, { colour });
+        const all = `${ran.out}\n${ran.err}`;
+        // Only bold and dim, which the program writes itself, may remain.
+        const left = all.replace(/\u001b\[(?:1|2|22)m/g, '');
+        expect(left, args.join(' ')).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/);
+      }
+    }
+    expect(cli(['failures', '--details', dir]).out).toContain('\\x1b]0;owned\\x07');
+    // JSON keeps the text exactly, escaped by JSON itself.
+    const raw = cli(['failures', '--json', '--details', dir]);
+    expect(raw.out).not.toContain(ESC);
+    expect(JSON.stringify(raw.doc)).toContain('\\u001b]0;owned');
   });
 });
 

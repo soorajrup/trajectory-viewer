@@ -1,0 +1,2 @@
+Environment for demo/rotate-logs did not start (demo).
+EnvironmentStartTimeoutError: Environment start timed out after 600.0 seconds

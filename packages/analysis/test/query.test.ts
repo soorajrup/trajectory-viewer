@@ -283,7 +283,7 @@ describe('matchRow', () => {
     for (const [text, expected] of cases) expect(ask(text, r), text).toBe(expected);
   });
 
-  it('decides pass from the reward, and from an error only when there is no reward', () => {
+  it('decides pass by the rule of the trial strip and the triage page', () => {
     expect(ask('pass:true', { reward: 1 })).toBe('match');
     expect(ask('pass:false', { reward: 1 })).toBe('no-match');
     expect(ask('pass:true', { reward: 0 })).toBe('no-match');
@@ -291,12 +291,18 @@ describe('matchRow', () => {
     // A reward that is neither 0 nor 1 is no verdict, as on the trial strip and the triage page.
     expect(ask('pass:false', { reward: 0.99 })).toBe('unknown');
     expect(ask('pass:true', { reward: 0.99 })).toBe('unknown');
-    expect(ask('pass:true', { reward: 0.5, error: 'AgentTimeoutError' })).toBe('unknown');
+    // An error is unsuccessful whatever the reward.
+    expect(ask('pass:true', { reward: 0.5, error: 'AgentTimeoutError' })).toBe('no-match');
+    expect(ask('pass:false', { reward: 0.5, error: 'AgentTimeoutError' })).toBe('match');
     expect(ask('pass:false', { reward: null, error: 'AgentTimeoutError' })).toBe('match');
     expect(ask('pass:true', { reward: null, error: 'AgentTimeoutError' })).toBe('no-match');
-    // A reward of 1 with an error on record is still a pass: pass:true and pass:false never both match.
-    expect(ask('pass:true', { reward: 1, error: 'AgentTimeoutError' })).toBe('match');
-    expect(ask('pass:false', { reward: 1, error: 'AgentTimeoutError' })).toBe('no-match');
+    // A reward of 1 with an error on record did not pass, as on the triage page. The two never both match.
+    expect(ask('pass:true', { reward: 1, error: 'AgentTimeoutError' })).toBe('no-match');
+    expect(ask('pass:false', { reward: 1, error: 'AgentTimeoutError' })).toBe('match');
+    // A call handed over by the caller wins over the single number.
+    expect(ask('pass:true', { reward: 1, outcome: 'no-verdict' })).toBe('unknown');
+    expect(ask('pass:false', { reward: null, outcome: 'unsuccessful' })).toBe('match');
+    expect(ask('pass:true', { reward: null, outcome: 'passed' })).toBe('match');
     expect(ask('-pass:true', { reward: 0 })).toBe('match');
   });
 
@@ -582,5 +588,31 @@ describe.skipIf(real.length === 0)('queries over rows from the real sample trial
       lines.push(`"${text}": ${result.rows.length} match, ${result.unknown.length} cannot be decided`);
     }
     console.log(`query over ${real.length} sample rows: ${lines.join(' | ')}`);
+  });
+});
+
+describe('the queue, the strip and triage agree on pass or fail', () => {
+  it('gives one call for every reward shape and error', async () => {
+    const { matchRow, parseQuery, trialOutcome, verdictOf } = await import('../src/index');
+    const shapes: { reward: number | Record<string, number> | null; error: string | null }[] = [];
+    const rewards: (number | Record<string, number> | null)[] = [1, 0, 0.5, null, { reward: 1 }, { reward: 0 }, { reward: 1, style: 0.2 }, { reward: 0.5, style: 1 }, { style: 1 }];
+    for (const reward of rewards) {
+      for (const error of [null, 'AgentTimeoutError']) shapes.push({ reward, error });
+    }
+    for (const shape of shapes) {
+      const result = { reward: shape.reward, exceptionType: shape.error, exceptionMessage: null, verifierRan: shape.reward !== null };
+      const call = trialOutcome(result).outcome;
+      // What Harbor's trial list gives the queue: the value named `reward`, or the number.
+      const listed = typeof shape.reward === 'number' ? shape.reward : (shape.reward?.reward ?? null);
+      const row = { job: 'j', name: 't', task: 'x', agent: null, model: null, reward: listed, error: shape.error, failures: null, costUsd: null, tokens: null, durationSec: null, steps: null, flags: null };
+      const passTrue = matchRow(row, parseQuery('pass:true'));
+      const passFalse = matchRow(row, parseQuery('pass:false'));
+      const fromQueue = passTrue === 'match' ? 'passed' : passFalse === 'match' ? 'unsuccessful' : 'no-verdict';
+      expect(fromQueue, JSON.stringify(shape)).toBe(call);
+      if (!shape.error) {
+        const strip = verdictOf(result).kind;
+        expect(strip === 'failed' ? 'unsuccessful' : strip, JSON.stringify(shape)).toBe(call);
+      }
+    }
   });
 });

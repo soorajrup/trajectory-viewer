@@ -7,7 +7,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { parseNotesFile, validateNotesFile, type NotesFile, type ReviewVerdict } from "@review/analysis";
+import { parseNotesFile, validateNotesFile, type ReviewVerdict } from "@review/analysis";
 
 import { API_BASE } from "~/lib/api";
 
@@ -17,10 +17,10 @@ const REQUESTED_WITH = "trajectory-review";
 const TRIAL_ID = /^[A-Za-z0-9-]{1,64}$/;
 
 export type NotesHome =
-  /** Saved on this computer, in `dir`. */
-  | { kind: "store"; dir: string | null }
+  /** Saved on this computer, in `dir`. `demoJob` names the demo job when the tool was started with --demo. */
+  | { kind: "store"; dir: string | null; demoJob?: string | null }
   /** Kept in this browser. `why` is set when a store was expected and could not be asked. */
-  | { kind: "browser"; why?: string };
+  | { kind: "browser"; why?: string; demoJob?: string | null };
 
 async function fetchNotesHome(): Promise<NotesHome> {
   let response: Response;
@@ -34,8 +34,10 @@ async function fetchNotesHome(): Promise<NotesHome> {
   if (!response.ok) return { kind: "browser", why: `the tool's notes folder could not be reached (HTTP ${response.status})` };
   if (!(response.headers.get("content-type") ?? "").includes("json")) return { kind: "browser" };
   try {
-    const info = (await response.json()) as { notesStore?: unknown; notesDir?: unknown };
-    if (info.notesStore === true) return { kind: "store", dir: typeof info.notesDir === "string" ? info.notesDir : null };
+    const info = (await response.json()) as { notesStore?: unknown; notesDir?: unknown; demoJob?: unknown };
+    const demoJob = typeof info.demoJob === "string" && info.demoJob ? info.demoJob : null;
+    if (info.notesStore === true) return { kind: "store", dir: typeof info.notesDir === "string" ? info.notesDir : null, demoJob };
+    return { kind: "browser", demoJob };
   } catch {
     // Not the answer of a notes store.
   }
@@ -69,8 +71,40 @@ async function refusal(response: Response): Promise<string> {
   return `the notes folder answered HTTP ${response.status}`;
 }
 
-/** The saved document of one trial, as it was stored (not yet checked); null when there is none. */
-export async function loadStoredNotes(job: string, trial: string, trialId: string | null): Promise<unknown> {
+/** The version of a document that was never saved. */
+export const NO_VERSION = "none";
+/** The header a save names its version(s) in. */
+export const VERSION_HEADER = "X-Review-Version";
+
+/**
+ * A save was refused because the stored document has changed since this page
+ * loaded it (the trial is open in another tab or window). It carries what is
+ * stored now, so the page can merge and save again.
+ */
+export class StoredElsewhere extends Error {
+  constructor(
+    readonly document: unknown,
+    readonly version: string,
+  ) {
+    super("the notes were changed in another tab or window");
+  }
+}
+
+/**
+ * The version a document will have once saved: a hash of the bytes sent,
+ * which the store keeps as they are. Null where the browser cannot hash.
+ */
+export async function versionOf(body: string): Promise<string | null> {
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+
+/** The saved document of one trial as it was stored (not yet checked; null when there is none), and its version. */
+export async function loadStoredNotes(job: string, trial: string, trialId: string | null): Promise<{ document: unknown; version: string }> {
   let response: Response;
   try {
     response = await fetch(notesUrl(job, trial, trialId));
@@ -78,26 +112,45 @@ export async function loadStoredNotes(job: string, trial: string, trialId: strin
     throw new Error("the tool is not answering (is it still running?)");
   }
   if (!response.ok) throw new Error(await refusal(response));
-  const body = (await response.json()) as { document?: unknown };
-  return body.document ?? null;
+  const body = (await response.json()) as { document?: unknown; version?: unknown };
+  return { document: body.document ?? null, version: typeof body.version === "string" ? body.version : NO_VERSION };
 }
 
-/** Save the whole document of one trial. Throws with the reason when it was not saved. */
-export async function saveStoredNotes(job: string, trial: string, trialId: string | null, file: NotesFile, keepalive = false): Promise<void> {
+/**
+ * Save the whole document of one trial, made from one of `madeFrom` (the
+ * versions the stored document may be at). Returns the new version. Throws
+ * `StoredElsewhere` when the stored document is at none of them, and an Error
+ * with the reason when it was not saved for any other cause.
+ */
+export async function saveStoredNotes(
+  job: string,
+  trial: string,
+  trialId: string | null,
+  body: string,
+  madeFrom: readonly string[],
+  keepalive = false,
+): Promise<string> {
   let response: Response;
   try {
     response = await fetch(notesUrl(job, trial, trialId), {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "X-Requested-With": REQUESTED_WITH },
-      body: JSON.stringify(file),
+      headers: { "Content-Type": "application/json", "X-Requested-With": REQUESTED_WITH, [VERSION_HEADER]: madeFrom.join(", ") },
+      body,
       keepalive,
     });
   } catch {
     throw new Error("the tool is not answering (is it still running?)");
   }
+  if (response.status === 409) {
+    const there = (await response.json().catch(() => null)) as { document?: unknown; version?: unknown } | null;
+    if (typeof there?.version === "string") throw new StoredElsewhere(there.document ?? null, there.version);
+  }
   if (!response.ok) throw new Error(await refusal(response));
-  const body = (await response.json().catch(() => null)) as { saved?: unknown; error?: unknown } | null;
-  if (body?.saved !== true) throw new Error(typeof body?.error === "string" ? body.error : "the notes folder did not confirm the save");
+  const answer = (await response.json().catch(() => null)) as { saved?: unknown; version?: unknown; error?: unknown } | null;
+  if (answer?.saved !== true || typeof answer.version !== "string") {
+    throw new Error(typeof answer?.error === "string" ? answer.error : "the notes folder did not confirm the save");
+  }
+  return answer.version;
 }
 
 // --- the browser's own storage ---------------------------------------------------

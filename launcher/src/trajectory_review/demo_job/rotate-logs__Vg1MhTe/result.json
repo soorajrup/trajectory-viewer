@@ -1,0 +1,68 @@
+{
+  "id": "00000000-0000-4000-8000-00000000d106",
+  "task_name": "demo/rotate-logs",
+  "trial_name": "rotate-logs__Vg1MhTe",
+  "trial_uri": "file:///demo/demo-made-up-trials/rotate-logs__Vg1MhTe",
+  "task_id": {
+    "org": "demo",
+    "name": "rotate-logs",
+    "ref": "sha256:6666666666666666666666666666666666666666666666666666666666666666"
+  },
+  "source": "demo/made-up-tasks",
+  "task_checksum": "6666666666666666666666666666666666666666",
+  "config": {
+    "task": {
+      "name": "demo/rotate-logs",
+      "source": "demo/made-up-tasks"
+    },
+    "trial_name": "rotate-logs__Vg1MhTe",
+    "trials_dir": "jobs/demo-made-up-trials",
+    "agent": {
+      "name": "codex",
+      "model_name": "demo/demo-model-a"
+    },
+    "environment": {
+      "type": "docker"
+    },
+    "verifier": {},
+    "job_id": "00000000-0000-4000-8000-00000000d000"
+  },
+  "agent_info": {
+    "name": "codex",
+    "version": "0.0.0-demo",
+    "model_info": {
+      "name": "demo-model-a",
+      "provider": "demo"
+    }
+  },
+  "agent_result": {
+    "n_input_tokens": 17280,
+    "n_cache_tokens": 14400,
+    "n_output_tokens": 549,
+    "cost_usd": 0.018
+  },
+  "verifier_result": {
+    "rewards": {
+      "reward": 0.0
+    }
+  },
+  "exception_info": null,
+  "started_at": "2026-03-02T10:59:20.000Z",
+  "finished_at": "2026-03-02T11:01:18.000Z",
+  "environment_setup": {
+    "started_at": "2026-03-02T10:59:20.000Z",
+    "finished_at": "2026-03-02T10:59:45.000Z"
+  },
+  "agent_setup": {
+    "started_at": "2026-03-02T10:59:45.000Z",
+    "finished_at": "2026-03-02T11:00:00.000Z"
+  },
+  "agent_execution": {
+    "started_at": "2026-03-02T11:00:00.000Z",
+    "finished_at": "2026-03-02T11:01:06.000Z"
+  },
+  "verifier": {
+    "started_at": "2026-03-02T11:01:06.000Z",
+    "finished_at": "2026-03-02T11:01:18.000Z"
+  }
+}

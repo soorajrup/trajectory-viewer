@@ -16,23 +16,24 @@ import type { TrialResult } from "~/lib/types";
 import { cn } from "~/lib/utils";
 
 import { did } from "./events";
+import { HelpLink } from "./help-link";
 import { useTrialReview } from "./use-review";
 import { JUMP_EVENT } from "./use-review-view";
 
-const STATUS_LETTER: Record<FileSummary["status"], string> = { added: "A", modified: "M", deleted: "D" };
-const STATUS_TONE: Record<FileSummary["status"], string> = {
+export const STATUS_LETTER: Record<FileSummary["status"], string> = { added: "A", modified: "M", deleted: "D" };
+export const STATUS_TONE: Record<FileSummary["status"], string> = {
   added: "text-success",
   modified: "text-warning",
   deleted: "text-destructive",
 };
 
-const CONFIDENCE_LABEL: Record<FileChange["confidence"], string> = {
+export const CONFIDENCE_LABEL: Record<FileChange["confidence"], string> = {
   exact: "exact",
   inferred: "inferred",
   "touched-unknown": "touched, content unknown",
 };
 
-const OUTCOME_LABEL: Record<FileChange["outcome"], string | null> = {
+export const OUTCOME_LABEL: Record<FileChange["outcome"], string | null> = {
   applied: null,
   "attempted-not-applied": "attempted, not applied",
   "outcome-not-recorded": "from tool arguments, outcome not recorded",
@@ -228,7 +229,8 @@ export function FilesTab({
       {recordingNote}
       <div className="mb-3 text-sm text-muted-foreground">
         {files.length} {files.length === 1 ? "file" : "files"} changed by the agent's tools and shell writes, rebuilt from the{" "}
-        {review.readFrom ?? "trajectory"}. Side effects of programs it ran (installs, build and training outputs) are not shown.
+        {review.readFrom ?? "trajectory"}. Side effects of programs it ran (installs, build and training outputs) are not shown.{" "}
+        <HelpLink section="files" about="Files changed and its labels" />
       </div>
       {files.length === 0 && changes.attempted.length === 0 ? (
         <div className="rounded-md border px-3 py-6 text-center text-sm text-muted-foreground">

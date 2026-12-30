@@ -13,6 +13,8 @@ export default [
   // Review build: the review queue, for one job and for all jobs.
   route("jobs/:jobName/review", "review/review-queue.tsx", { id: "review-queue-job" }),
   route("review", "review/review-queue.tsx", { id: "review-queue-all" }),
+  // Review build: the help page, the reference for every mark, label and key.
+  route("help", "review/help.tsx"),
   route("jobs/:jobName/trials/:trialName", "routes/trial.tsx"),
   route("task-definitions", "routes/task-definitions.tsx"),
   route("task-definitions/:taskName", "routes/task-definition.tsx"),

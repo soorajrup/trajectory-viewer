@@ -43,6 +43,14 @@ export interface TrialRow {
    * and a trial with no flag raised cannot be called `flag:none`.
    */
   flagsNotChecked?: string[] | null;
+  /**
+   * The trial's pass or fail call, from `trialOutcome` (the rule the trial
+   * strip and the triage page use: an error is unsuccessful whatever the
+   * reward; several named rewards give no call). When left out, the call is
+   * worked out from `reward` and `error` by the same rule, as far as one
+   * number allows.
+   */
+  outcome?: 'passed' | 'unsuccessful' | 'no-verdict';
   /** The reviewer's verdict. Left out (undefined): not known. null or '': known to have none. */
   verdict?: string | null;
   /** Whether the reviewer has notes on the trial. Left out or null: not known. */
@@ -135,7 +143,7 @@ export const QUERY_HELP: {
   fields: [
     { name: 'task', kind: 'text', description: 'Task name contains the text. Also agent:, model:, job:, name:, verdict:.' },
     { name: 'error', kind: 'text', description: 'Error contains the text. error:any for any error, error:none for none.' },
-    { name: 'pass', kind: 'choice', description: 'pass:true for reward exactly 1. pass:false for any other reward, or an error with no reward.' },
+    { name: 'pass', kind: 'choice', description: 'pass:true for a reward of exactly 1 and no error. pass:false for a reward of exactly 0, or any error. Any other reward (0.5, or several named rewards) has no pass or fail call and matches neither.' },
     { name: 'reward', kind: 'number', description: 'Compare with : = < <= > >=. Also cost (US dollars), tokens, steps, failures.' },
     { name: 'duration', kind: 'number', description: 'Seconds, or with a unit: duration>90s, duration>10m, duration>1h.' },
     { name: 'flag', kind: 'choice', description: 'flag:wrote-tests for one integrity flag, flag:any, flag:none.' },
@@ -472,10 +480,15 @@ function compareLowerBound(atLeast: number, op: NumberOp, wanted: number): Match
  * did not pass; with neither, it is not known.
  */
 function passOf(row: TrialRow): boolean | undefined {
+  if (row.outcome !== undefined) {
+    if (row.outcome === 'passed') return true;
+    return row.outcome === 'unsuccessful' ? false : undefined;
+  }
+  // An error is unsuccessful whatever the reward, as on the triage page.
+  if (hasError(row)) return false;
   if (row.reward === 1) return true;
   if (row.reward === 0) return false;
-  if (row.reward !== null) return undefined;
-  return hasError(row) ? false : undefined;
+  return undefined;
 }
 
 function hasError(row: TrialRow): boolean {

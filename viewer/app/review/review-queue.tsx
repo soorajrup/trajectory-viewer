@@ -17,6 +17,8 @@ import {
   FLAG_KINDS,
   QUERY_HELP,
   VERDICT_VALUES,
+  matchRow,
+  parseQuery,
   type ParsedQuery,
   type QueryError,
   type SortField,
@@ -39,8 +41,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover
 import { getJobUrl } from "~/lib/urls";
 import { cn } from "~/lib/utils";
 
+import { NoMatchHelp, NoTrialsHelp } from "./empty-states";
 import { did } from "./events";
 import { FailuresView, FlagsView } from "./failure-cell";
+import { HelpLink, type HelpSection } from "./help-link";
 import { PRODUCT_NAME } from "./flags";
 import { FlagsHelp } from "./integrity";
 import { notesHomeText } from "./notes-store";
@@ -166,7 +170,23 @@ function withSort(text: string, parsed: ParsedQuery, field: SortField): string {
 
 // --- totals --------------------------------------------------------------------------
 
-function TotalsLine({ totals, filtered, all }: { totals: Totals; filtered: boolean; all: number }) {
+// The library's own pass and fail terms decide which trials have no call; the page does not work that out itself.
+const PASS_TRUE = parseQuery("pass:true");
+const PASS_FALSE = parseQuery("pass:false");
+const PASS_RULE = QUERY_HELP.fields.find((field) => field.name === "pass")?.description ?? "";
+
+/** The rewards of the trials neither `pass:true` nor `pass:false` claims, as "reward 0.5 (2), no reward (1)". */
+function noCallRewards(items: readonly QueueItem[]): string {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    if (matchRow(item.row, PASS_TRUE) === "match" || matchRow(item.row, PASS_FALSE) === "match") continue;
+    const label = item.summary.reward === null ? "no reward" : `reward ${item.summary.reward}`;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts].map(([label, count]) => `${label} (${count})`).join(", ");
+}
+
+function TotalsLine({ totals, filtered, all, items }: { totals: Totals; filtered: boolean; all: number; items: readonly QueueItem[] }) {
   const parts: React.ReactNode[] = [];
   const add = (key: string, node: React.ReactNode, title: string) =>
     parts.push(
@@ -179,9 +199,13 @@ function TotalsLine({ totals, filtered, all }: { totals: Totals; filtered: boole
     <span className="font-medium text-foreground">{filtered ? `${plural(totals.count, "trial matches", "trials match")} of ${all}` : plural(totals.count, "trial", "trials")}</span>,
     "Counted from the trial list.",
   );
-  add("passed", `${totals.passed} passed`, "Reward exactly 1, from each trial's result.");
-  add("failed", `${totals.failedOrErrored} did not pass`, "A reward that is not 1, or an error with no reward, from each trial's result.");
-  if (totals.outcomeUnknown > 0) add("unknown", `${totals.outcomeUnknown} with no reward and no error`, "Neither a reward nor an error is recorded: the outcome is not known.");
+  // The three counts are the library's, by the rule its `pass:` term states; the rule is the tooltip.
+  add("passed", `${totals.passed} passed`, PASS_RULE);
+  add("failed", `${totals.failedOrErrored} did not pass`, PASS_RULE);
+  if (totals.outcomeUnknown > 0) {
+    const rewards = noCallRewards(items);
+    add("unknown", `${totals.outcomeUnknown} with no pass or fail call${rewards ? `: ${rewards}` : ""}`, `Not counted as passed or as failed. ${PASS_RULE}`);
+  }
   if (totals.meanReward !== null) {
     add(
       "mean",
@@ -301,14 +325,14 @@ function download(name: string, type: string, text: string) {
 // --- the table ---------------------------------------------------------------------------
 
 /** Widths add up to 100%: the table keeps to the page, and long names are cut with their full text in a tooltip. */
-const COLUMNS: { label: string; width: string; sort?: SortField; className?: string; title?: string }[] = [
+const COLUMNS: { label: string; width: string; sort?: SortField; className?: string; title?: string; help?: HelpSection }[] = [
   { label: "Trial", width: "20%", sort: "name" },
   { label: "Task", width: "15%", sort: "task" },
   { label: "Agent", width: "9%", sort: "agent" },
   { label: "Model", width: "11%", sort: "model" },
   { label: "Reward or error", width: "12%", sort: "reward", className: "text-right", title: "From the trial's result. Sorting is by reward; trials with no reward come last." },
-  { label: "Failures", width: "9%", sort: "failures", className: "text-right", title: "Failed steps found by reading the trajectory." },
-  { label: "Flags", width: "9%", className: "text-right", title: "Places to look, found by reading the trajectory. Each may be ordinary work." },
+  { label: "Failures", width: "9%", sort: "failures", className: "text-right", title: "Failed steps found by reading the trajectory.", help: "counts" },
+  { label: "Flags", width: "9%", className: "text-right", title: "Places to look, found by reading the trajectory. Each may be ordinary work.", help: "flags" },
   { label: "Verdict", width: "10%", sort: "verdict", title: "Your verdict, from your saved notes." },
   { label: "Notes", width: "5%", className: "text-right", title: "How many notes you have on the trial, from your saved notes." },
 ];
@@ -357,6 +381,7 @@ function QueueRowView({
   selected,
   undecided,
   onSelect,
+  onRetry,
   rowRef,
 }: {
   item: QueueItem;
@@ -365,6 +390,8 @@ function QueueRowView({
   selected: boolean;
   undecided: boolean;
   onSelect: () => void;
+  /** Reads the trial again after a failed read. */
+  onRetry: () => void;
   rowRef?: (element: HTMLTableRowElement | null) => void;
 }) {
   const navigate = useNavigate();
@@ -414,10 +441,10 @@ function QueueRowView({
         <RewardOrError item={item} />
       </td>
       <td className="truncate px-2.5 py-1.5 tabular-nums">
-        <FailuresView jobName={item.job} finished={finished} state={item.read} />
+        <FailuresView jobName={item.job} finished={finished} state={item.read} onRetry={onRetry} />
       </td>
       <td className="truncate px-2.5 py-1.5 tabular-nums">
-        <FlagsView jobName={item.job} finished={finished} state={item.read} />
+        <FlagsView jobName={item.job} finished={finished} state={item.read} onRetry={onRetry} />
       </td>
       <td className="truncate px-2.5 py-1.5" data-review-queue-verdict={item.mine?.verdict?.value ?? ""}>
         <VerdictCell item={item} />
@@ -493,7 +520,9 @@ export default function ReviewQueue() {
   const termCount = parsed.terms.length;
   useEffect(() => {
     if (!listed || termCount === 0) return;
-    const timer = setTimeout(() => did("query-run", { terms: termCount }), 400);
+    // What kind each term is (a text field's name, or the term's type), for whoever listens: not the values typed.
+    const kinds = parsed.terms.map((term) => (term.type === "text" ? term.field : term.type === "flag-presence" ? "flag" : term.type));
+    const timer = setTimeout(() => did("query-run", { terms: termCount, kinds }), 400);
     return () => clearTimeout(timer);
   }, [listed, termCount, text]);
 
@@ -569,6 +598,7 @@ export default function ReviewQueue() {
     } else {
       download(`${base}.csv`, "text/csv", [CSV_COLUMNS.join(","), ...matched.map(csvLine)].join("\r\n") + "\r\n");
     }
+    did("verdicts-export", { format, trials: matched.length });
     setExported(
       `Exported ${plural(matched.length, "trial", "trials")} as ${base}.${format}.${undecided.length > 0 ? ` ${plural(undecided.length, "trial", "trials")} the query cannot decide ${undecided.length === 1 ? "was" : "were"} left out.` : ""}`,
     );
@@ -582,9 +612,13 @@ export default function ReviewQueue() {
   } else if (queue.status === "failed") {
     body = <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm">The list of trials could not be loaded: {queue.error}</div>;
   } else if (queue.items.length === 0) {
-    body = (
+    body = jobName ? (
+      <div data-review-queue-empty>
+        <NoTrialsHelp jobName={jobName} />
+      </div>
+    ) : (
       <div className="rounded-md border px-3 py-6 text-center text-sm text-muted-foreground" data-review-queue-empty>
-        {jobName ? "This job has no trials." : "No trials were found in the folder this tool was started on."}
+        No trials were found in the folder this tool was started on. The Jobs page says how to get some.
       </div>
     );
   } else {
@@ -592,7 +626,7 @@ export default function ReviewQueue() {
     body = (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <TotalsLine totals={result.totals} filtered={filtered} all={queue.items.length} />
+          <TotalsLine totals={result.totals} filtered={filtered} all={queue.items.length} items={matched} />
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -670,7 +704,7 @@ export default function ReviewQueue() {
                 {COLUMNS.map((column) => {
                   const active = column.sort !== undefined && parsed.sort?.field === column.sort;
                   return (
-                    <th key={column.label} scope="col" className={cn("truncate px-2.5 py-2 font-medium", column.className)} title={column.title} aria-sort={active ? (parsed.sort?.direction === "asc" ? "ascending" : "descending") : undefined}>
+                    <th key={column.label} scope="col" className={cn("px-2.5 py-2 font-medium", column.help ? "whitespace-nowrap" : "truncate", column.className)} title={column.title} aria-sort={active ? (parsed.sort?.direction === "asc" ? "ascending" : "descending") : undefined}>
                       {column.sort ? (
                         <button
                           type="button"
@@ -686,6 +720,7 @@ export default function ReviewQueue() {
                       ) : (
                         column.label
                       )}
+                      {column.help && <HelpLink section={column.help} about={`the ${column.label} column`} compact className="ml-1" />}
                     </th>
                   );
                 })}
@@ -701,6 +736,7 @@ export default function ReviewQueue() {
                   selected={index === at}
                   undecided={false}
                   onSelect={() => setCursor(index)}
+                  onRetry={() => queue.retry(item)}
                   rowRef={(element) => {
                     if (element) rows.current.set(index, element);
                     else rows.current.delete(index);
@@ -709,8 +745,8 @@ export default function ReviewQueue() {
               ))}
               {matched.length === 0 && (
                 <tr>
-                  <td colSpan={COLUMNS.length} className="px-3 py-6 text-center text-muted-foreground" data-review-queue-nomatch>
-                    {undecided.length > 0 ? "No trial matches this query for certain yet." : "No trial matches this query."}
+                  <td colSpan={COLUMNS.length} className="px-3 py-6 text-muted-foreground" data-review-queue-nomatch>
+                    <NoMatchHelp undecided={undecided.length} onClear={() => setQuery("")} onUse={setQuery} />
                   </td>
                 </tr>
               )}
@@ -731,7 +767,7 @@ export default function ReviewQueue() {
                 </tr>
               )}
               {undecided.slice(0, ROWS_SHOWN_FIRST).map((item) => (
-                <QueueRowView key={`u:${item.key}`} item={item} scope={scope} query={text} selected={false} undecided onSelect={() => {}} />
+                <QueueRowView key={`u:${item.key}`} item={item} scope={scope} query={text} selected={false} undecided onSelect={() => {}} onRetry={() => queue.retry(item)} />
               ))}
               {undecided.length > ROWS_SHOWN_FIRST && (
                 <tr>
@@ -821,6 +857,7 @@ export default function ReviewQueue() {
             </Button>
           )}
           <QueryHelp onUse={setQuery} />
+          <HelpLink section="queue" about="queries and the review queue" className="shrink-0 whitespace-nowrap" />
         </div>
         <QueryErrors text={text} errors={parsed.errors} />
         {body}

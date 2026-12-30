@@ -1,5 +1,6 @@
 // Review build: view state for a trial under review (marks, jumps, collapsing, search, notes, play back). Ours.
 
+import { parseAsInteger, useQueryState } from "nuqs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { playbackDelayMs, searchTrial, type IntegrityFlag, type Mark, type PlaybackSpeed, type SearchHit } from "@review/analysis";
 
@@ -22,15 +23,19 @@ export function stepLink(stepId: number): string {
   return url.toString();
 }
 
-/** Make the address bar name the current step, without adding a history entry. */
-export function nameStepInAddress(stepId: number) {
-  try {
-    // The router keeps its own record in the history state; it is passed back unchanged.
-    window.history.replaceState(window.history.state, "", stepLink(stepId));
-  } catch {
-    // Browsers limit how often the address may change; the next jump sets it.
-  }
-}
+/**
+ * How the current step is written into the address: through the same
+ * address-state library the trial page's tabs use, and through the router
+ * (`shallow: false`), without adding a history entry and without scrolling.
+ *
+ * It used to be written with `history.replaceState` behind both their backs.
+ * The router then never knew the step was in the address, and the library
+ * dropped its own pending change (a tab switch a moment earlier, say) when it
+ * saw the address change from outside. Written this way, the step and the
+ * tab are one change to one address, and the step survives a tab switch and
+ * a reload.
+ */
+const STEP_IN_ADDRESS = parseAsInteger.withOptions({ history: "replace", scroll: false, shallow: false });
 
 /** Steps kept visible on each side of a marked step when clean stretches are collapsed. */
 const CONTEXT_STEPS = 1;
@@ -65,6 +70,8 @@ export interface ReviewView {
   notedStepIds: number[];
   nextNote: (direction: 1 | -1) => void;
   playback: Playback;
+  /** Make the address name a step, without jumping to it ("Copy link" does, so the link is also in the address bar). */
+  nameStep: (stepId: number) => void;
 }
 
 /** Stepping through the trial like a recording. */
@@ -237,7 +244,17 @@ export function useReviewView(
   }, [canCollapse, collapsed, ids, marksByStep, flagsByStep, hitsByStep, notes.byStep, revealed]);
 
   // --- jumping --------------------------------------------------------------
+  const [, setStepInAddress] = useQueryState(STEP_PARAM, STEP_IN_ADDRESS);
+  const nameStep = useCallback(
+    (stepId: number) => {
+      void setStepInAddress(stepId);
+    },
+    [setStepInAddress],
+  );
   const [currentStepId, setCurrentStepId] = useState<number | null>(null);
+  // Read when the trajectory's tab is shown again, which is outside any render.
+  const currentStep = useRef<number | null>(null);
+  currentStep.current = currentStepId;
   const pending = useRef<{ stepId: number; smooth: boolean } | null>(null);
   // Another trial (or another step of a multi-step trial): the last one's current step means nothing here.
   const shownTrial = review.target ? JSON.stringify([review.target.jobName, review.target.trialName, review.target.step]) : null;
@@ -277,9 +294,9 @@ export function useReviewView(
   const jump = useCallback(
     (stepId: number) => {
       jumpWith(stepId, true);
-      if (namesAddress) nameStepInAddress(stepId);
+      if (namesAddress) nameStep(stepId);
     },
-    [jumpWith, namesAddress],
+    [jumpWith, namesAddress, nameStep],
   );
 
   useEffect(() => {
@@ -288,11 +305,28 @@ export function useReviewView(
 
   // A jump asked for while the trajectory's tab is hidden (the page opened on
   // another tab, or the Files tab linked to a step) is carried out the moment
-  // the trajectory is shown: its box goes from no size to some size.
+  // the trajectory is shown: its box goes from no size to some size. And when
+  // the tab is shown again with no jump waiting, the page goes back to the
+  // current step: another tab's shorter content had moved the page away from it.
+  const wasHidden = useRef(false);
   useEffect(() => {
     const root = rootRef.current;
     if (!root || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => flush());
+    const observer = new ResizeObserver(() => {
+      if (root.offsetParent === null) {
+        wasHidden.current = true;
+        return;
+      }
+      const back = wasHidden.current;
+      wasHidden.current = false;
+      if (pending.current) {
+        flush();
+        return;
+      }
+      if (!back || currentStep.current === null) return;
+      const element = stepElement(root, currentStep.current);
+      if (element && element.offsetParent !== null) scrollToStep(element, false, playbackOn.current);
+    });
     observer.observe(root);
     return () => observer.disconnect();
   }, [rootRef, flush, review.status]);
@@ -422,8 +456,8 @@ export function useReviewView(
     const key = JSON.stringify([openJob, openTrial]);
     if (announced.current === key) return;
     announced.current = key;
-    did("open-trial", { job: openJob, trial: openTrial });
-  }, [options.landOnOpen, review.status, openJob, openTrial]);
+    did("open-trial", { job: openJob, trial: openTrial, stripCase: review.strip?.case, stripLinks: review.strip?.links.length ?? 0 });
+  }, [options.landOnOpen, review.status, openJob, openTrial, review.strip]);
 
   // Open at the step the strip names, once per trial, unless the address already points somewhere.
   const landed = useRef<unknown>(null);
@@ -463,5 +497,6 @@ export function useReviewView(
     notedStepIds,
     nextNote,
     playback,
+    nameStep,
   };
 }

@@ -1,0 +1,21 @@
+{
+  "job_name": "demo-made-up-trials",
+  "jobs_dir": "jobs",
+  "environment": {
+    "type": "docker"
+  },
+  "agents": [
+    {
+      "name": "codex",
+      "model_name": "demo/demo-model-a"
+    },
+    {
+      "name": "claude-code",
+      "model_name": "demo/demo-model-b"
+    },
+    {
+      "name": "terminus-2",
+      "model_name": "demo/demo-model-c"
+    }
+  ]
+}

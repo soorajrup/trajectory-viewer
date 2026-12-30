@@ -1,0 +1,14 @@
+[
+  {
+    "source": "/logs/artifacts",
+    "destination": "artifacts",
+    "type": "directory",
+    "status": "ok"
+  },
+  {
+    "source": "/app",
+    "destination": "artifacts/app",
+    "type": "directory",
+    "status": "ok"
+  }
+]

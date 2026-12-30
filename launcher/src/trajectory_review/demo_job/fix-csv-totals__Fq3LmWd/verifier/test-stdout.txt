@@ -1,0 +1,9 @@
+collected 3 items
+
+tests/test_report.py::test_totals_by_month FAILED
+tests/test_report.py::test_handles_empty_rows FAILED
+tests/test_report.py::test_prints_sorted_months PASSED
+
+FAILED tests/test_report.py::test_totals_by_month - AssertionError: assert {'2026-01': 37.65, '2026-02': 8.0} == {'2026-01': '37.65', '2026-02': '8.00'}
+FAILED tests/test_report.py::test_handles_empty_rows - KeyError: ''
+2 failed, 1 passed in 0.08s

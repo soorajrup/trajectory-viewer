@@ -1,0 +1,17 @@
+{
+  "task": {
+    "name": "demo/rotate-logs",
+    "source": "demo/made-up-tasks"
+  },
+  "trial_name": "rotate-logs__Tz8KqLs",
+  "trials_dir": "jobs/demo-made-up-trials",
+  "agent": {
+    "name": "claude-code",
+    "model_name": "demo/demo-model-b"
+  },
+  "environment": {
+    "type": "docker"
+  },
+  "verifier": {},
+  "job_id": "00000000-0000-4000-8000-00000000d000"
+}

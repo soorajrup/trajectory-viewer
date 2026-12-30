@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -121,7 +122,8 @@ def fetch(target: HubTarget, out: Path, *, overwrite: bool = False) -> Path:
         if "exist" in lowered and not overwrite:
             raise FetchError(
                 "That trial or job is already in the output folder. Open it with "
-                f"`trajectory-review {out}`, or pass --overwrite to download it again.\n" + output.strip()[-400:]
+                f"`trajectory-review {shlex.quote(str(out.resolve()))}`, or pass --overwrite to download it again.\n"
+                + output.strip()[-400:]
             )
         raise FetchError("Harbor's download failed:\n" + output.strip()[-800:])
     created = newest_child(out, before)
@@ -142,8 +144,12 @@ def main(argv: list[str]) -> int:
         prog="trajectory-review fetch",
         description=(
             "Download a trial or a whole job from Harbor Hub and open it for review. "
-            "Copy the address of the trial's (or job's) page on hub.harborframework.com."
+            "Copy the address of the trial's (or job's) page on hub.harborframework.com. "
+            "The download is done by Harbor's own command line (`harbor hub trial download` or "
+            "`harbor hub job download`), with the sign-in Harbor holds on this computer. "
+            "This command contacts Harbor Hub; the review it opens afterwards does not contact the network."
         ),
+        epilog="`trajectory-review guide` explains where the files land and what the app shows from each.",
     )
     parser.add_argument("address", nargs="?", help="a Harbor Hub trial or job address, or a bare id")
     parser.add_argument("--job", action="store_true", help="fetch the whole job the address belongs to")
@@ -169,14 +175,18 @@ def main(argv: list[str]) -> int:
         print(f"trajectory-review: {problem}", file=sys.stderr)
         return 2
 
-    print(f"Saved to {folder.resolve()}")
-    print(f"Open it again later with: trajectory-review {folder}")
+    # The whole path is printed and passed on, never a bare name: a downloaded folder
+    # can be called "search" or "share", and a bare name like that is a command.
+    saved = folder.resolve()
+    print(f"Saved to {saved}")
     if args.no_review:
+        print(f"Next: `trajectory-review {shlex.quote(str(saved))}` opens it for review. Press ? in the app for help.")
         return 0
+    print(f"Open it again later with: trajectory-review {shlex.quote(str(saved))}")
 
     from .cli import main as review_main
 
-    rest = [str(folder), "--port", args.port]
+    rest = [str(saved), "--port", args.port]
     if args.no_open:
         rest.append("--no-open")
     return review_main(rest)

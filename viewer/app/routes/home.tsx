@@ -1,5 +1,7 @@
 import { LaunchPromptButton } from "~/components/launch-prompt";
 import { REVIEW_ONLY } from "~/review/flags";
+// Review build: what the empty jobs list says.
+import { NoJobsHelp } from "~/review/empty-states";
 import { CursorPagination } from "~/components/cursor-pagination";
 import { useCursorPage } from "~/lib/cursor-page";
 import { resourceKey } from "~/lib/urls";
@@ -766,7 +768,9 @@ export default function Home() {
                 <EmptyTitle>
                   No jobs in {config?.folder ?? "jobs directory"}
                 </EmptyTitle>
-                <EmptyDescription>
+                {/* Review build: how to get trials into this folder (from Harbor Hub, or the demo), instead of upstream's hint below. */}
+                {REVIEW_ONLY && <NoJobsHelp />}
+                <EmptyDescription className={REVIEW_ONLY ? "hidden" : undefined}>
                   Start a job using{" "}
                   <code
                     className="bg-muted px-1 py-0.5 cursor-default hover:bg-ring/20 hover:text-foreground transition-colors"

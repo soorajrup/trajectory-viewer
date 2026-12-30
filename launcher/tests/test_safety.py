@@ -388,3 +388,27 @@ def test_pricing_lookup_does_not_contact_the_network(tmp_path: Path):
     output = _run_offline_script("launcher", tmp_path)
     assert "STATUS 200" in output
     assert "HITS 0" in output
+
+
+def test_no_other_origin_is_let_in_even_when_harbor_is_told_to(tmp_path, monkeypatch):
+    """Harbor adds credentialed cross-origin access when this variable is set."""
+    from starlette.testclient import TestClient
+
+    from trajectory_review.cli import build_app
+    from trajectory_review.safety import cookie_name
+
+    monkeypatch.setenv("HARBOR_VIEWER_DEV_ORIGINS", "http://localhost:5173,https://evil.example")
+    jobs = tmp_path / "jobs"
+    (jobs / "job-a").mkdir(parents=True)
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("<!doctype html><title>t</title>")
+    port, token = 8123, "t" * 32
+    app = build_app(jobs, port=port, token=token, static_dir=static, notes_dir=None)
+    client = TestClient(app, base_url=f"http://127.0.0.1:{port}", follow_redirects=False)
+    client.cookies.set(cookie_name(port), token)
+    for origin in ("http://localhost:5173", "https://evil.example"):
+        response = client.get("/api/jobs", headers={"Origin": origin})
+        assert "access-control-allow-origin" not in {k.lower() for k in response.headers}
+        preflight = client.options("/api/jobs", headers={"Origin": origin, "Access-Control-Request-Method": "GET"})
+        assert "access-control-allow-origin" not in {k.lower() for k in preflight.headers}

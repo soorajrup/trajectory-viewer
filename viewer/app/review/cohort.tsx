@@ -24,13 +24,30 @@ export const COHORT_CAP = 30;
 /** Divergence steps listed. */
 const STEPS_SHOWN = 5;
 
-/** Other trials of a task, from every job the tool can see. Shared with the partner list below it. */
+/** Pages of 100 trials read when listing a task's trials: 1,000 trials at most. */
+const TASK_PAGES = 10;
+
+/**
+ * Other trials of a task, from every job the tool can see. Shared with the
+ * partner list below it. `cutShort` is true when the task has more trials
+ * than were listed, so whoever shows the list can say it is not all of them.
+ */
 export function useTaskTrials(taskName: string) {
   return useQuery({
     queryKey: ["review-partners", taskName],
     // The server returns at most 100 rows a page; read every page, up to 1,000 trials.
-    queryFn: async ({ signal }) => (await listTrials(null, signal, { tasks: [taskName] }, 10)).rows,
+    queryFn: ({ signal }) => listTrials(null, signal, { tasks: [taskName] }, TASK_PAGES),
   });
+}
+
+/** Said wherever a list of a task's trials stopped before the end. */
+export function CutShortNote({ listed, total, className }: { listed: number; total: number; className?: string }) {
+  return (
+    <span className={className ?? "text-warning"} data-review-task-cut-short>
+      Only the first {listed.toLocaleString()} of this task's {total > listed ? `${total.toLocaleString()} ` : ""}trials were listed. The rest are not looked at
+      here.
+    </span>
+  );
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -58,7 +75,7 @@ export function AgainstPassing({
 
   // The passing trials of the task, other than this one, most recent first.
   const passing = useMemo(() => {
-    const rows = (list.data ?? []).filter(
+    const rows = (list.data?.rows ?? []).filter(
       (row: TrialSummary) =>
         row.task_name === taskName &&
         row.job_name !== undefined &&
@@ -82,6 +99,15 @@ export function AgainstPassing({
     return out;
   }, [refs, reads.states]);
   const notRead = reads.read - others.length;
+  // Reads that failed outright (the tool did not answer, a file could not be fetched): these can be tried again.
+  const failedReads = useMemo(() => {
+    const out: { ref: TrialRef; error: string }[] = [];
+    refs.forEach((ref, at) => {
+      const state = reads.states[at];
+      if (state?.status === "failed") out.push({ ref, error: state.error ?? "could not be read" });
+    });
+    return out;
+  }, [refs, reads.states]);
   const comparison = useMemo(() => (model && others.length > 0 ? compareAgainst(model, others) : null), [model, others]);
   const refById = useMemo(() => new Map(others.map((other) => [other.id, other.ref])), [others]);
 
@@ -114,6 +140,12 @@ export function AgainstPassing({
         <div className="mt-1 text-muted-foreground">
           No other trial of <span className="font-mono">{taskName}</span> with a reward of exactly 1 and no error was found in the folder this
           tool was started on, so there is nothing to compare this trial against.
+          {list.data?.cutShort && (
+            <>
+              {" "}
+              <CutShortNote listed={list.data.rows.length} total={list.data.total} />
+            </>
+          )}
         </div>
       </section>
     );
@@ -147,7 +179,32 @@ export function AgainstPassing({
               </span>
             </>
           )}
+          {list.data?.cutShort && (
+            <>
+              {" "}
+              <CutShortNote listed={list.data.rows.length} total={list.data.total} />
+            </>
+          )}
         </div>
+        {failedReads.length > 0 && (
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-warning" role="status" data-review-cohort-failed={failedReads.length}>
+            <span>
+              Could not be read: {failedReads.map(({ ref, error }) => `${ref.name} (${error})`).join("; ")}. What is below leaves{" "}
+              {failedReads.length === 1 ? "it" : "them"} out.
+            </span>
+            <button
+              type="button"
+              className="rounded-sm underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => {
+                did("read-retry");
+                for (const { ref } of failedReads) reads.retry(ref);
+              }}
+              data-review-read-retry
+            >
+              Retry
+            </button>
+          </div>
+        )}
         <div className="text-xs text-muted-foreground" data-review-cohort-caveat>
           Passing means a reward of exactly 1 and no error. Actions are compared by what was typed: a command worded differently counts
           as a different action, so <span className="font-mono">pytest -q</span> in the others and{" "}

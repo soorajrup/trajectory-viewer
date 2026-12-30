@@ -212,11 +212,16 @@ export class TrialReader<I, T> {
     this.changed();
   }
 
-  /** Read again an item whose read failed. */
-  retry(item: I) {
+  /**
+   * Read again an item whose read failed. With `evenIfRead`, also one that
+   * was read (for a trial that was read and found unreadable: its files may
+   * have been put right since).
+   */
+  retry(item: I, evenIfRead = false) {
     const key = this.keyOf(item);
     const entry = this.entries.get(key);
-    if (!entry || entry.state.status !== "failed") return;
+    if (!entry) return;
+    if (entry.state.status !== "failed" && !(evenIfRead && entry.state.status === "done")) return;
     this.enqueue(key, entry);
     this.changed();
   }
@@ -248,7 +253,7 @@ export function useTrialReads<I, T>(reader: TrialReader<I, T>, items: readonly I
     };
   }, [reader, items, skip]);
 
-  const retry = useCallback((item: I) => reader.retry(item), [reader]);
+  const retry = useCallback((item: I) => reader.retry(item, true), [reader]);
 
   return useMemo(() => {
     let total = 0;

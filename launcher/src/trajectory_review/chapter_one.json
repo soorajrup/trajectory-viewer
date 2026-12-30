@@ -1,0 +1,371 @@
+{
+  "id": "get-trials",
+  "title": "Chapter one: get your trials out of Harbor Hub and onto this computer",
+  "intro": [
+    "Harbor Hub shows a trial in the browser. This tool reviews trials that are files on this computer. So the first step is always the same: turn the trial on Harbor Hub into a folder of files, then point the tool at that folder.",
+    "Harbor's own command line does the download. This tool can run it for you (`fetch`), or you can run it yourself. Either way the result is the same folder."
+  ],
+  "sections": [
+    {
+      "id": "find",
+      "title": "1. Find the trial or job on Harbor Hub",
+      "blocks": [
+        {
+          "p": "Open the trial's page (or the job's page) on hub.harborframework.com and copy the address from the browser's address bar."
+        },
+        {
+          "code": "https://hub.harborframework.com/orgs/<org>/jobs/<job id>/trials/<trial id>"
+        },
+        {
+          "list": [
+            "A trial page's address holds two ids: the job id after `/jobs/` and the trial id after `/trials/`.",
+            "A job page's address ends at the job id.",
+            "An id is 36 characters long, like `56f0bef9-ea25-4d9a-8f4d-a423607eb7cd`. You can use a bare id in place of an address."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fetch",
+      "title": "2. The one-command way",
+      "blocks": [
+        {
+          "p": "Give the address to `fetch`. It downloads the trial and opens it for review."
+        },
+        {
+          "cmd": "trajectory-review fetch <address>"
+        },
+        {
+          "list": [
+            "It runs Harbor's own download command (`harbor hub trial download`, or `harbor hub job download`) and prints the exact command it ran.",
+            "A trial lands in `./trials/<trial name>`. A job lands in `./jobs/<job name>`. These are Harbor's own defaults. Pass `-o <folder>` to choose another place.",
+            "From a trial's address, add `--job` to download the whole job the trial belongs to.",
+            "A bare id is taken as a trial. Add `--job` when the id is a job's.",
+            "`--no-review` only downloads. `--overwrite` downloads again over an earlier copy."
+          ]
+        },
+        {
+          "cmd": "trajectory-review fetch <address> --job -o ~/harbor-jobs"
+        },
+        {
+          "p": "This command contacts the network: it talks to Harbor Hub, through Harbor's own client, and to nothing else. The review app it opens afterwards does not contact the network."
+        }
+      ]
+    },
+    {
+      "id": "manual",
+      "title": "3. The manual way, with Harbor's commands",
+      "blocks": [
+        {
+          "p": "The same download, step by step. Use the ids from the address."
+        },
+        {
+          "cmd": "harbor auth login",
+          "note": "Only for private trials. Signs this computer in to Harbor through GitHub. `trajectory-review fetch --login` runs the same command."
+        },
+        {
+          "cmd": "harbor hub trial download <trial-id> -o <dir>",
+          "note": "One trial. Without `-o` it goes to `./trials`."
+        },
+        {
+          "cmd": "harbor hub job download <job-id> -o <dir>",
+          "note": "A job and all its trials. Without `-o` it goes to `./jobs`."
+        },
+        {
+          "cmd": "trajectory-review <folder>",
+          "note": "Open what was downloaded: the trial folder, the job folder, or the folder that holds several jobs."
+        },
+        {
+          "p": "These are Harbor's own commands. If `harbor` is not installed on this computer, use `fetch` above: the tool carries its own copy of Harbor and runs these commands with it."
+        }
+      ]
+    },
+    {
+      "id": "own-runs",
+      "title": "4. Trials you ran yourself",
+      "blocks": [
+        {
+          "p": "Trials from `harbor run` are already files. Harbor writes each job to `./jobs/<job name>`. Nothing has to be downloaded."
+        },
+        {
+          "cmd": "trajectory-review jobs/<job>",
+          "note": "One job."
+        },
+        {
+          "cmd": "trajectory-review jobs",
+          "note": "Every job in the folder. Run with no folder at all, the tool opens `./jobs` when there is one."
+        }
+      ]
+    },
+    {
+      "id": "on-disk",
+      "title": "5. What lands on disk",
+      "blocks": [
+        {
+          "p": "A job is a folder of trial folders. A single downloaded trial is one trial folder with no job files around it; the tool treats the folder it sits in as its job."
+        },
+        {
+          "tree": [
+            "jobs/",
+            "  <job name>/                      a job folder",
+            "    config.json                    how the job was set up",
+            "    result.json                    the job's totals",
+            "    job.log                        the job's log",
+            "    <task>__<id>/                  a trial folder, one per trial",
+            "      result.json                  reward, error, agent, model, tokens, cost, times",
+            "      config.json                  how the trial was set up",
+            "      lock.json                    the exact task and versions used",
+            "      trial.log                    the trial's log",
+            "      exception.txt                only when the trial ended with an error",
+            "      agent/",
+            "        trajectory.json            every step the agent took (ATIF v1)",
+            "        trajectory.atif.jsonl      the same steps in ATIF v2.0, when the agent wrote it",
+            "        ...                        the agent's own logs",
+            "      verifier/",
+            "        ctrf.json                  each test and whether it passed",
+            "        test-stdout.txt            what the tests printed",
+            "        reward.txt                 the reward the verifier gave",
+            "      artifacts/",
+            "        manifest.json              which files were copied out of the task's container",
+            "        ...                        the copied files"
+          ]
+        },
+        {
+          "p": "The tool only reads these files. It never writes into a trial folder. Your notes, verdicts and guide progress go to a separate notes folder (by default `~/.local/share/trajectory-review/notes`)."
+        }
+      ]
+    },
+    {
+      "id": "files",
+      "title": "6. What the app shows from each file",
+      "blocks": [
+        {
+          "table": {
+            "head": [
+              "This file",
+              "What the app shows from it"
+            ],
+            "rows": [
+              [
+                "`result.json`",
+                "Reward, error, agent and model, tokens, cost and times. The trial lists, the queue's totals, the pass or fail call in the strip, and the triage groups all start here."
+              ],
+              [
+                "`agent/trajectory.json`",
+                "The steps on the Trajectory tab. Failure marks, flags, files changed, comparison, search and play back are worked out from it."
+              ],
+              [
+                "`agent/trajectory.atif.jsonl`",
+                "When a trial has it, the review reads this file instead: it records each command's exit status directly, so failure marks do not depend on reading the output."
+              ],
+              [
+                "`verifier/ctrf.json`",
+                "The failed tests named in the strip, and the triage group \"failed verifier tests\"."
+              ],
+              [
+                "`verifier/test-stdout.txt`",
+                "The Verifier tab, and the last lines shown in the strip when there is no `ctrf.json`."
+              ],
+              [
+                "`artifacts/manifest.json`, `artifacts/`",
+                "The Artifacts tab. On Files changed, the check \"matches the saved artifact\" compares a rebuilt file with its saved copy."
+              ],
+              [
+                "`config.json`, `lock.json`, `trial.log`, `exception.txt`",
+                "The Config, Lock, Log and Exception tabs, as they are."
+              ],
+              [
+                "`review-notes.json`",
+                "A notes file someone exported and put in the trial folder. Shown read-only to everyone who opens the trial."
+              ],
+              [
+                "Job `config.json`, `result.json`",
+                "The job page's settings and totals."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "missing",
+      "title": "7. When a file is missing",
+      "blocks": [
+        {
+          "p": "A missing file is shown as missing. It is never shown as zero, as passed, or as clean."
+        },
+        {
+          "table": {
+            "head": [
+              "What is missing",
+              "What you see"
+            ],
+            "rows": [
+              [
+                "No trajectory file (the trial stopped before the agent ran)",
+                "\"no trajectory\" in the Failures and Flags columns. The trial page says so, and the verdict bar still works."
+              ],
+              [
+                "The agent records no exit status for its commands",
+                "\"n/a\" for failures, never 0. The strip says \"exit status not recorded for this agent and format\"."
+              ],
+              [
+                "Exit status recorded for only some commands",
+                "\"at least N\" (shown as \"N+\" in lists), with how many commands had a status."
+              ],
+              [
+                "No verifier result (no reward)",
+                "\"none\" for the reward. The strip makes no pass or fail call and says \"verifier did not run\" or \"no reward recorded\"."
+              ],
+              [
+                "No `ctrf.json`",
+                "No test names. The strip shows the last lines of the verifier's output."
+              ],
+              [
+                "No `artifacts/`",
+                "An empty Artifacts tab, and no artifact check on Files changed."
+              ],
+              [
+                "A file that cannot be read",
+                "\"unreadable\" with the reason, and a Retry button."
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "problems",
+      "title": "8. Common problems",
+      "blocks": [
+        {
+          "problems": [
+            {
+              "id": "not-signed-in",
+              "title": "Not signed in, or the trial is private",
+              "says": "Harbor Hub refused the download.",
+              "fix": "Sign in, then try again: `trajectory-review fetch --login <address>` (it runs `harbor auth login`). If you are signed in and it is still refused, your account cannot see that trial."
+            },
+            {
+              "id": "address",
+              "title": "The address is not recognised",
+              "says": "That is not a Harbor Hub trial or job.",
+              "fix": "Copy the address of the trial's page or the job's page from the browser. It must contain `/jobs/<job id>` or `/trials/<trial id>`. A dataset page or a leaderboard page will not do."
+            },
+            {
+              "id": "exists",
+              "title": "The folder already exists",
+              "says": "That trial or job is already in the output folder.",
+              "fix": "Open the copy you have with `trajectory-review <folder>`, or add `--overwrite` to download it again."
+            },
+            {
+              "id": "not-a-job",
+              "title": "The folder is not a job or a trial",
+              "says": "No Harbor trials found in",
+              "fix": "Name a trial folder (`result.json` beside `agent/` or `verifier/`), a job folder that holds trial folders, or a folder of job folders. If the message says the folder \"holds task definitions\", you named the tasks, not the results: name `./jobs` instead."
+            },
+            {
+              "id": "port",
+              "title": "The port is in use",
+              "says": "No free port between",
+              "fix": "Another copy of the tool, or another program, holds ports 8090 to 8099. Stop it, or pass another range: `--port 8200-8209`."
+            },
+            {
+              "id": "node",
+              "title": "Node.js is missing for the scripting commands",
+              "says": "need Node.js 18 or newer",
+              "fix": "Only `failures`, `flags`, `files`, `triage`, `diff` and `search` need Node.js. Install Node.js 18 or newer, or use the app, which does not need it."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "group": "Review",
+      "items": [
+        {
+          "command": "trajectory-review <folder>",
+          "does": "Open a trial folder, a job folder, or a folder of jobs in the app.",
+          "example": "trajectory-review jobs/my-job"
+        },
+        {
+          "command": "trajectory-review --demo",
+          "does": "Open the demo job. Its trials are made up, for learning the tool.",
+          "example": "trajectory-review --demo"
+        },
+        {
+          "command": "trajectory-review fetch <address>",
+          "does": "Download a trial or a job from Harbor Hub, then open it.",
+          "example": "trajectory-review fetch https://hub.harborframework.com/orgs/<org>/jobs/<job id>/trials/<trial id>"
+        },
+        {
+          "command": "trajectory-review guide",
+          "does": "Print this guide.",
+          "example": "trajectory-review guide"
+        }
+      ]
+    },
+    {
+      "group": "Scripting (needs Node.js 18 or newer)",
+      "items": [
+        {
+          "command": "trajectory-review failures <path>...",
+          "does": "Where each trial failed, with honest counts.",
+          "example": "trajectory-review failures jobs/my-job --json"
+        },
+        {
+          "command": "trajectory-review flags <path>...",
+          "does": "The flags of each trial: places to look, not findings.",
+          "example": "trajectory-review flags jobs/my-job --details"
+        },
+        {
+          "command": "trajectory-review files <trial>...",
+          "does": "The files a trial changed, and how sure that is.",
+          "example": "trajectory-review files jobs/my-job/<trial> --diffs"
+        },
+        {
+          "command": "trajectory-review triage <job>...",
+          "does": "A job's unsuccessful trials grouped by cause.",
+          "example": "trajectory-review triage jobs/my-job"
+        },
+        {
+          "command": "trajectory-review diff <trial A> <trial B>",
+          "does": "Where two trials of one task part ways.",
+          "example": "trajectory-review diff jobs/my-job/<trial A> jobs/my-job/<trial B>"
+        },
+        {
+          "command": "trajectory-review search <path>... --query TEXT",
+          "does": "Where a text occurs in each trial.",
+          "example": "trajectory-review search jobs/my-job --query \"Traceback\""
+        }
+      ]
+    },
+    {
+      "group": "Sharing (uploads only when you run it)",
+      "items": [
+        {
+          "command": "trajectory-review login --server URL",
+          "does": "Sign in to a share server with your API key.",
+          "example": "trajectory-review login --server https://share.example.com"
+        },
+        {
+          "command": "trajectory-review share <folder>",
+          "does": "Upload one trial or one job and print its link. Private unless you say otherwise.",
+          "example": "trajectory-review share jobs/my-job --visibility unlisted"
+        },
+        {
+          "command": "trajectory-review shares",
+          "does": "List your shares, change who can open one, or delete one.",
+          "example": "trajectory-review shares delete <id>"
+        },
+        {
+          "command": "trajectory-review logout",
+          "does": "Remove the saved sign-in.",
+          "example": "trajectory-review logout"
+        }
+      ]
+    }
+  ]
+}

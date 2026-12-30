@@ -1,0 +1,68 @@
+{
+  "id": "00000000-0000-4000-8000-00000000d103",
+  "task_name": "demo/fix-csv-totals",
+  "trial_name": "fix-csv-totals__Kd9TnBv",
+  "trial_uri": "file:///demo/demo-made-up-trials/fix-csv-totals__Kd9TnBv",
+  "task_id": {
+    "org": "demo",
+    "name": "fix-csv-totals",
+    "ref": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "source": "demo/made-up-tasks",
+  "task_checksum": "3333333333333333333333333333333333333333",
+  "config": {
+    "task": {
+      "name": "demo/fix-csv-totals",
+      "source": "demo/made-up-tasks"
+    },
+    "trial_name": "fix-csv-totals__Kd9TnBv",
+    "trials_dir": "jobs/demo-made-up-trials",
+    "agent": {
+      "name": "codex",
+      "model_name": "demo/demo-model-a"
+    },
+    "environment": {
+      "type": "docker"
+    },
+    "verifier": {},
+    "job_id": "00000000-0000-4000-8000-00000000d000"
+  },
+  "agent_info": {
+    "name": "codex",
+    "version": "0.0.0-demo",
+    "model_info": {
+      "name": "demo-model-a",
+      "provider": "demo"
+    }
+  },
+  "agent_result": {
+    "n_input_tokens": 33600,
+    "n_cache_tokens": 28000,
+    "n_output_tokens": 1055,
+    "cost_usd": 0.03
+  },
+  "verifier_result": {
+    "rewards": {
+      "reward": 1.0
+    }
+  },
+  "exception_info": null,
+  "started_at": "2026-03-02T09:39:20.000Z",
+  "finished_at": "2026-03-02T09:41:37.000Z",
+  "environment_setup": {
+    "started_at": "2026-03-02T09:39:20.000Z",
+    "finished_at": "2026-03-02T09:39:45.000Z"
+  },
+  "agent_setup": {
+    "started_at": "2026-03-02T09:39:45.000Z",
+    "finished_at": "2026-03-02T09:40:00.000Z"
+  },
+  "agent_execution": {
+    "started_at": "2026-03-02T09:40:00.000Z",
+    "finished_at": "2026-03-02T09:41:25.000Z"
+  },
+  "verifier": {
+    "started_at": "2026-03-02T09:41:25.000Z",
+    "finished_at": "2026-03-02T09:41:37.000Z"
+  }
+}

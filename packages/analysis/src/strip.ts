@@ -32,22 +32,31 @@ export interface Strip {
   verifierLink: boolean;
 }
 
-export type Verdict = { kind: 'passed' | 'failed'; reward: number } | { kind: 'no-verdict'; values: Record<string, number> | null };
+export type Verdict =
+  | { kind: 'passed' | 'failed'; reward: number; /** Other named values the verifier recorded beside `reward`. */ others?: Record<string, number> }
+  | { kind: 'no-verdict'; values: Record<string, number> | null };
 
 /**
- * Pass means the reward equals 1, given as a number or as an object whose
- * only key is `reward`. A reward of 0 in either of those shapes is a fail.
- * Anything else (several named rewards, another key, a value that is neither
- * 0 nor 1, or no reward) gets no pass or fail call.
+ * Pass means the reward equals 1, given as a number or under the key
+ * `reward`. A reward of 0 in either of those shapes is a fail. This is
+ * Harbor's own reading: its trial list and its averages take the value named
+ * `reward`, so a trial is never a pass in the list and "no call" on its page.
+ * Other named values recorded beside it do not change the call and are shown
+ * with it. Anything else (named values with none called `reward`, a reward
+ * that is neither 0 nor 1, or no reward) gets no pass or fail call.
  */
 export function verdictOf(result?: TrialResultLike): Verdict {
   const reward = result?.reward;
   let single: number | undefined;
   if (typeof reward === 'number') single = reward;
   else if (reward && typeof reward === 'object') {
-    const keys = Object.keys(reward);
-    if (keys.length === 1 && keys[0] === 'reward' && typeof reward.reward === 'number') single = reward.reward;
-    else return { kind: 'no-verdict', values: reward };
+    if (typeof reward.reward !== 'number') return { kind: 'no-verdict', values: reward };
+    single = reward.reward;
+    const others = Object.entries(reward).filter(([key]) => key !== 'reward');
+    if (others.length > 0 && (single === 1 || single === 0)) {
+      return { kind: single === 1 ? 'passed' : 'failed', reward: single, others: Object.fromEntries(others) };
+    }
+    if (others.length > 0) return { kind: 'no-verdict', values: reward };
   } else return { kind: 'no-verdict', values: null };
   if (single === 1) return { kind: 'passed', reward: 1 };
   if (single === 0) return { kind: 'failed', reward: 0 };
@@ -59,7 +68,7 @@ export function verifierExcerpt(output: string | undefined): string[] {
   const lines: string[] = [];
   for (const line of output.split(/\r?\n/)) {
     if (line.trim() === '') continue;
-    lines.push(line.replace(/\s+$/, ''));
+    lines.push(line.trimEnd());
     if (lines.length === 5) break;
   }
   return lines;
@@ -70,7 +79,10 @@ function plural(n: number, one: string, many: string): string {
 }
 
 function rewardLines(verdict: Verdict): string[] {
-  if (verdict.kind !== 'no-verdict') return [`reward ${verdict.reward}`];
+  if (verdict.kind !== 'no-verdict') {
+    const others = Object.entries(verdict.others ?? {}).map(([key, value]) => `${key}: ${value}`);
+    return [`reward ${verdict.reward}`, ...(others.length > 0 ? [`also recorded: ${others.join(', ')}`] : [])];
+  }
   if (verdict.values === null) return ['no reward recorded'];
   return Object.entries(verdict.values).map(([key, value]) => `${key}: ${value}`);
 }
