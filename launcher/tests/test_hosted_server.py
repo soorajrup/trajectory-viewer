@@ -1334,3 +1334,20 @@ def test_a_share_tells_the_app_it_keeps_no_notes(site):
     # A private share answers "not found" here too, to anyone but its owner.
     private = site.upload(key, visibility="private")
     assert anyone.get(f"/s/{private['id']}/review-api/info").status_code == 404
+
+
+def test_the_web_apps_hashed_files_may_be_kept_for_good(site):
+    """A hundred small files load once, not on every visit."""
+    anyone = site.client()
+    script = anyone.get("/assets/app.js")
+    assert script.status_code == 200
+    assert script.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert script.headers["x-content-type-options"] == "nosniff"
+    font = anyone.get("/fonts/a.woff2")
+    assert font.headers["cache-control"] == "public, max-age=86400"
+    # A missing file is not told to be kept, and pages and shares keep their own rules.
+    assert "immutable" not in anyone.get("/assets/nope.js").headers.get("cache-control", "")
+    key = site.user("alice")
+    share = site.upload(key, visibility="unlisted")
+    assert anyone.get(f"/s/{share['id']}/").headers["cache-control"] == "private, no-store"
+    assert "immutable" not in anyone.get("/").headers.get("cache-control", "")

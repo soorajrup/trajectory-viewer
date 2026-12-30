@@ -358,6 +358,15 @@ class ShareServer:
                     headers.append((b"content-security-policy", policy.encode("latin-1")))
                 if b"x-content-type-options" not in names:
                     headers.append((b"x-content-type-options", b"nosniff"))
+                if app_file and message.get("status") == 200:
+                    # The web app is a hundred small files. Each one under
+                    # /assets/ has a hash of its content in its name, so it can
+                    # be kept for good: a browser, or a cache in front of this
+                    # server, then asks for it once. The font's name has no
+                    # hash, so it is kept for a day.
+                    keep = b"public, max-age=31536000, immutable" if path.startswith("/assets/") else b"public, max-age=86400"
+                    headers = [(k, v) for k, v in headers if k.lower() != b"cache-control"]
+                    headers.append((b"cache-control", keep))
                 if b"referrer-policy" not in names:
                     # "same-origin", not "no-referrer": with no-referrer a browser
                     # sends "Origin: null" on this server's own forms, and the

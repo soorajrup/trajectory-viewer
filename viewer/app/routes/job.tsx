@@ -188,7 +188,9 @@ export default function Job() {
   const { data: runStatus } = useQuery({
     queryKey: ["run-status", jobName],
     queryFn: () => fetchRunStatus(jobName!),
-    enabled: !!jobName && !job?.finished_at && !isServer,
+    // Review build: runs cannot be stopped here and the server refuses this
+    // route, so asking it every 3 seconds only made failed requests.
+    enabled: !!jobName && !job?.finished_at && !isServer && !REVIEW_ONLY,
     refetchInterval: 3000,
   });
 
